@@ -236,10 +236,10 @@ const HERO_CAROUSE_TICKS := 8
 const HERO_PRAY_TICKS := 6
 const HERO_HUNT_TICKS := 4
 const HERO_PROTECT_TICKS := 5
-const HERO_XP_PER_LEVEL := 4
+const HERO_XP_PER_LEVEL := 20
 # Each level's price carries a small exponential kick on top of the linear
 # step, so early levels stay quick but veterans take longer to advance.
-const HERO_XP_GROWTH := 1.15
+const HERO_XP_GROWTH := 1.25
 # A fresh hero is not a guaranteed hit. Accuracy climbs with level; damage
 # rises much more slowly than it used to, so veteran power is not raw DPS.
 const HERO_BASE_ACCURACY := 0.40
