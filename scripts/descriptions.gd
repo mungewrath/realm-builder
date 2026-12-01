@@ -220,6 +220,9 @@ static func unit_title(a) -> String:
 		else a.kind
 	return UNIT_ROLES.get(role, "Stranger")
 
+static func health_text(current: int, maximum: int, label := "Health") -> String:
+	return "%s %d / %d" % [label, current, maximum]
+
 static func den_status(den: Dictionary, p: Vector2i = Vector2i(-1, -1), sim = null) -> String:
 	# Wild lairs speak of their larder; goblin dens of their next move.
 	var kind: String = den.get("kind", "goblin_den")

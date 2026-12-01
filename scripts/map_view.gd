@@ -83,6 +83,9 @@ var _prev_positions := {}
 var _prev_visual := {}
 var _tick_start_time := 0.0
 var _tick_length := 1.0
+const FEEDBACK_LIFETIME := 1.1
+var _feedback_tick := -1
+var _combat_floaters: Array = []
 # Placement preview: a translucent ghost of the selected building plus its
 # one-tile padding ring. Green means the tile can be confirmed; red means
 # blocked by terrain, fog, another structure, or the treasury.
@@ -132,6 +135,40 @@ func begin_tick() -> void:
 		_prev_visual[a] = [a.carrying, a.pouch, a.purpose, a.level, a.gear]
 	_tick_start_time = Time.get_ticks_msec() / 1000.0
 
+func _ingest_combat_feedback(feedback: Array) -> void:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var groups := {}
+	for e in feedback:
+		var tile: Vector2i = e.get("tile", Vector2i(-1, -1))
+		if tile.x < 0:
+			continue
+		var key := "%d:%d:%s:%s" % [tile.x, tile.y, e.kind, e.side]
+		if not groups.has(key):
+			groups[key] = {"tile": tile, "kind": e.kind, "side": e.side,
+				"amount": 0, "count": 0}
+		groups[key].amount = int(groups[key].amount) + int(e.get("amount", 0))
+		groups[key].count = int(groups[key].count) + 1
+	for key in groups:
+		var g = groups[key]
+		var text := ""
+		if g.kind == "hit":
+			text = "-%d" % int(g.amount)
+		else:
+			text = "Miss" if int(g.count) == 1 else "Miss x%d" % int(g.count)
+		var color := Color(0.96, 0.86, 0.42) if g.side == "realm" \
+			else Color(0.96, 0.38, 0.28)
+		_combat_floaters.append({"tile": g.tile, "text": text, "color": color,
+			"side": g.side, "kind": g.kind, "born": now})
+	while _combat_floaters.size() > 48:
+		_combat_floaters.pop_front()
+
+func _prune_combat_feedback(now: float) -> void:
+	var kept := []
+	for f in _combat_floaters:
+		if now - float(f.born) < FEEDBACK_LIFETIME:
+			kept.append(f)
+	_combat_floaters = kept
+
 func _process(_delta: float) -> void:
 	if world == null:
 		return
@@ -155,9 +192,16 @@ func _process(_delta: float) -> void:
 			_fog_pending = false
 			_rebuild_fog()
 			queue_redraw()
+		if sim.get("combat_feedback") != null and sim.tick != _feedback_tick:
+			_feedback_tick = sim.tick
+			_ingest_combat_feedback(sim.combat_feedback)
 	_update_chunk_bakes()
 	if sim != null:
-		var elapsed: float = Time.get_ticks_msec() / 1000.0 - _tick_start_time
+		var now: float = Time.get_ticks_msec() / 1000.0
+		var elapsed: float = now - _tick_start_time
+		if not _combat_floaters.is_empty():
+			_prune_combat_feedback(now)
+			queue_redraw()
 		if elapsed < _tick_length:
 			queue_redraw()
 func _chunk_cols() -> int:
@@ -470,6 +514,48 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(sel_rect.position * TILE),
 			Vector2(sel_rect.size * TILE) - Vector2(1, 1)),
 			Color(0.95, 0.8, 0.3), false, 2.0)
+	_draw_combat_feedback()
+
+func _draw_hp_bar(center: Vector2, current: int, maximum: int) -> void:
+	if maximum <= 0:
+		return
+	var w := 26.0
+	var h := 4.0
+	var rect := Rect2(center - Vector2(w * 0.5, h * 0.5), Vector2(w, h))
+	draw_rect(rect.grow(1.0), Color(0.0, 0.0, 0.0, 0.7))
+	var ratio := clampf(float(current) / float(maximum), 0.0, 1.0)
+	var fill := Color(0.35, 0.82, 0.42)
+	if ratio <= 0.25:
+		fill = Color(0.9, 0.25, 0.2)
+	elif ratio <= 0.5:
+		fill = Color(0.92, 0.72, 0.2)
+	draw_rect(Rect2(rect.position, Vector2(w * ratio, h)), fill)
+	draw_rect(rect, Color(1.0, 1.0, 1.0, 0.5), false, 1.0)
+
+func _draw_combat_feedback() -> void:
+	if _combat_floaters.is_empty():
+		return
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var font := ThemeDB.fallback_font
+	for f in _combat_floaters:
+		if _fog_level(f.tile) == 0:
+			continue
+		var age: float = now - float(f.born)
+		var t: float = clampf(age / FEEDBACK_LIFETIME, 0.0, 1.0)
+		var alpha: float = 1.0 - t
+		var pos: Vector2 = (Vector2(f.tile) + Vector2(0.5, 0.5)) * float(TILE)
+		var side_off := -9.0 if f.side == "realm" else 9.0
+		var kind_off := 0.0 if f.kind == "hit" else -7.0
+		pos += Vector2(side_off, -22.0 - age * 14.0 + kind_off)
+		var col: Color = f.color
+		col.a = alpha
+		var text: String = f.text
+		var ts: Vector2 = font.get_string_size(text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+		var at := pos - Vector2(ts.x * 0.5, 0.0)
+		draw_string(font, at + Vector2(1, 1), text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.0, 0.0, 0.0, alpha))
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
 
 func _draw_placement() -> void:
 	if placement_kind == "" or placement_tile.x < 0:
@@ -756,6 +842,15 @@ func _draw_den(p: Vector2i, den: Dictionary) -> void:
 	else:
 		_draw_hag_coven(p)
 	_draw_bounty_flag(p)
+	var fallback_hp: int = 1
+	if sim != null:
+		fallback_hp = int(sim.den_hp)
+	var max_hp: int = int(den.get("max_hp", fallback_hp))
+	var cur_hp: int = int(den.get("hp", max_hp))
+	max_hp = maxi(max_hp, cur_hp)
+	if max_hp > 0 and (cur_hp < max_hp or selected == p):
+		_draw_hp_bar(Vector2(p) * float(TILE) + Vector2(TILE * 0.5, 2.0),
+			cur_hp, max_hp)
 
 func _draw_bounty_flag(p: Vector2i) -> void:
 	# A posted bounty flies a gold pennant on any lair, not just goblin dens.
@@ -1057,3 +1152,5 @@ func _draw_agents() -> void:
 					draw_circle(c + Vector2(0.0, -7.0), 3.0, Color(0.5, 0.7, 0.3))
 				elif purpose == "build":
 					draw_circle(c + Vector2(0.0, -7.0), 3.0, Color(0.85, 0.65, 0.2))
+		if a.fighting and a.max_hp > 0 and a.hp > 0:
+			_draw_hp_bar(c + Vector2(0.0, -18.0), int(a.hp), int(a.max_hp))

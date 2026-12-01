@@ -20,6 +20,10 @@ var inspect_title: Label
 var inspect_blurb: Label
 var inspect_status: Label
 var inspect_units: Label
+var inspect_health_row: VBoxContainer
+var inspect_health_bar: ProgressBar
+var inspect_health_label: Label
+var inspect_health_fill: StyleBoxFlat
 var inspect_action: Button
 var inspect_action2: Button
 
@@ -278,6 +282,25 @@ func _build_inspect_panel() -> void:
 	close.pressed.connect(_close_inspect)
 	top.add_child(inspect_title)
 	top.add_child(close)
+	inspect_health_row = VBoxContainer.new()
+	inspect_health_row.add_theme_constant_override("separation", 2)
+	inspect_health_label = Label.new()
+	inspect_health_label.add_theme_font_size_override("font_size", 18)
+	inspect_health_bar = ProgressBar.new()
+	inspect_health_bar.custom_minimum_size = Vector2(0, 16)
+	inspect_health_bar.show_percentage = false
+	inspect_health_bar.max_value = 1.0
+	inspect_health_bar.value = 1.0
+	var health_bg := StyleBoxFlat.new()
+	health_bg.bg_color = Color(0.1, 0.1, 0.12, 0.9)
+	health_bg.set_corner_radius_all(3)
+	inspect_health_fill = StyleBoxFlat.new()
+	inspect_health_fill.bg_color = Color(0.35, 0.82, 0.42)
+	inspect_health_fill.set_corner_radius_all(3)
+	inspect_health_bar.add_theme_stylebox_override("background", health_bg)
+	inspect_health_bar.add_theme_stylebox_override("fill", inspect_health_fill)
+	inspect_health_row.add_child(inspect_health_label)
+	inspect_health_row.add_child(inspect_health_bar)
 	inspect_blurb = _make_body_label()
 	inspect_status = _make_body_label()
 	inspect_units = _make_body_label()
@@ -290,6 +313,7 @@ func _build_inspect_panel() -> void:
 	inspect_action2.visible = false
 	inspect_action2.pressed.connect(_on_inspect_action2)
 	vb.add_child(top)
+	vb.add_child(inspect_health_row)
 	vb.add_child(inspect_blurb)
 	vb.add_child(inspect_status)
 	vb.add_child(inspect_action)
@@ -304,6 +328,29 @@ func _make_body_label() -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size", 20)
 	return l
+
+func _show_health(label: String, current: int, maximum: int) -> void:
+	if inspect_health_row == null:
+		return
+	if maximum <= 0:
+		_hide_health()
+		return
+	inspect_health_row.visible = true
+	inspect_health_label.text = Descriptions.health_text(current, maximum, label)
+	inspect_health_bar.max_value = float(maximum)
+	inspect_health_bar.value = clampf(float(current), 0.0, float(maximum))
+	inspect_health_fill.bg_color = _health_color(float(current) / float(maximum))
+
+func _hide_health() -> void:
+	if inspect_health_row != null:
+		inspect_health_row.visible = false
+
+func _health_color(ratio: float) -> Color:
+	if ratio <= 0.25:
+		return Color(0.9, 0.25, 0.2)
+	if ratio <= 0.5:
+		return Color(0.92, 0.72, 0.2)
+	return Color(0.35, 0.82, 0.42)
 
 func _layout_inspect_panel() -> void:
 	if inspect_panel == null:
@@ -376,15 +423,21 @@ func _inspect(p: Vector2i) -> void:
 	_refresh_action(p, den)
 
 func _fill_tile_inspect(b, den, pile_gold: int) -> void:
+	_hide_health()
 	if b != null:
 		inspect_title.text = Descriptions.building_title(b.kind)
 		inspect_blurb.text = Descriptions.building_blurb(b.kind)
 		inspect_status.text = Descriptions.building_status(b.kind, selected_tile, b, sim)
+		if b.get("complete", false):
+			var bmax: int = int(b.get("max_hp", sim.building_max_hp(b.kind)))
+			_show_health("Structure", int(b.get("hp", bmax)), bmax)
 	elif den != null:
 		var kind_key: String = den.get("kind", "goblin_den")
 		inspect_title.text = Descriptions.den_title(kind_key)
 		inspect_blurb.text = Descriptions.den_blurb(kind_key)
 		inspect_status.text = Descriptions.den_status(den, selected_tile, sim)
+		var dmax: int = int(den.get("max_hp", sim.den_hp))
+		_show_health("Lair", int(den.get("hp", dmax)), dmax)
 	elif pile_gold > 0:
 		inspect_title.text = Descriptions.loot_title()
 		inspect_blurb.text = Descriptions.loot_blurb()
@@ -520,6 +573,7 @@ func _inspect_agent(a) -> void:
 	map_view.selected = selected_tile
 	inspect_title.text = Descriptions.unit_title(a)
 	inspect_blurb.text = Descriptions.hero_blurb(a) if a.kind == "hero" else ""
+	_show_health("Health", int(a.hp), int(a.max_hp))
 	inspect_status.text = Descriptions.agent_activity(a)
 	if a.kind == "hero":
 		inspect_status.text += "\nAccuracy %d%% · melee %d" % [
@@ -584,6 +638,7 @@ func _inspect_tile(p: Vector2i) -> void:
 
 func _close_inspect() -> void:
 	inspect_panel.visible = false
+	_hide_health()
 	selected_tile = Vector2i(-1, -1)
 	selected_unit = null
 	map_view.selected = Vector2i(-1, -1)

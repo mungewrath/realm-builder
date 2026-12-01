@@ -16,9 +16,9 @@ mkdir -p /tmp/majesty-testout
 fail=0
 
 if [ "$quick" -eq 1 ]; then
-  tests="sim agents inspect raids heroes manual"
+	tests="sim agents inspect raids heroes combat_ui manual"
 else
-  tests="sim agents inspect raids heroes fog ecology factions terrain halls hero_progression m7_rest manual"
+	tests="sim agents inspect raids heroes combat_ui fog ecology factions terrain halls hero_progression m7_rest manual"
 fi
 
 for t in $tests; do

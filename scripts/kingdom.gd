@@ -114,6 +114,23 @@ const BUILD_COSTS := {
 	"sewers": SEWERS_COST,
 }
 
+const BUILDING_HEALTH := {
+	"castle": 60,
+	"farm": 10,
+	"house": 10,
+	"guardhouse": 16,
+	"tavern": 14,
+	"market": 14,
+	"shrine": 18,
+	"blacksmith": 16,
+	"wizard_tower": 16,
+	"ranger_hut": 14,
+	"mead_hall": 14,
+	"herbalist_grove": 14,
+	"graveyard": 16,
+	"sewers": 12,
+}
+
 # M6.3 — terrain actions. Drained marsh becomes farmland; cleared woods
 # become open ground. Both leave a mark on the wilds (pollution), which is
 # what druids read as a desecration.
@@ -236,7 +253,7 @@ const HERO_CAROUSE_TICKS := 8
 const HERO_PRAY_TICKS := 6
 const HERO_HUNT_TICKS := 4
 const HERO_PROTECT_TICKS := 5
-const HERO_XP_PER_LEVEL := 20
+const HERO_XP_PER_LEVEL := 16
 # Each level's price carries a small exponential kick on top of the linear
 # step, so early levels stay quick but veterans take longer to advance.
 const HERO_XP_GROWTH := 1.25
@@ -325,6 +342,7 @@ var tick: int = 0
 # when old entries rotate out.
 var event_log: Array = []
 var event_seq: int = 0
+var combat_feedback: Array = []
 var last_event: String = "":
 	set(value):
 		last_event = value
@@ -727,7 +745,8 @@ func attach_world(w) -> void:
 	world = w
 	rng.seed = 777
 	keep_pos = Vector2i(int(w.SIZE_X / 2.0), int(w.SIZE_Y / 2.0))
-	buildings[keep_pos] = {"kind": "castle", "complete": true, "tax": 0}
+	buildings[keep_pos] = {"kind": "castle", "complete": true, "tax": 0,
+		"hp": building_max_hp("castle"), "max_hp": building_max_hp("castle")}
 	explored.resize(w.SIZE_X * w.SIZE_Y)
 	open_tiles.resize(w.SIZE_X * w.SIZE_Y)
 	for i in w.SIZE_X * w.SIZE_Y:
@@ -827,6 +846,9 @@ func explored_at(p: Vector2i) -> bool:
 
 func find_path(from: Vector2i, to: Vector2i, max_depth := -1) -> Array:
 	return world.find_path(from, to, max_depth)
+
+func building_max_hp(kind: String) -> int:
+	return int(BUILDING_HEALTH.get(kind, 10))
 
 func building_size(kind: String) -> Vector2i:
 	if not building_footprints:
@@ -929,7 +951,8 @@ func build_at(kind: String, p: Vector2i) -> bool:
 		last_event = "Not enough gold"
 		return false
 	gold -= cost
-	buildings[p] = {"kind": kind, "complete": false, "tax": 0, "progress": 0}
+	buildings[p] = {"kind": kind, "complete": false, "tax": 0, "progress": 0,
+		"hp": building_max_hp(kind), "max_hp": building_max_hp(kind)}
 	last_event = "Construction started: " + kind
 	return true
 
@@ -1192,7 +1215,9 @@ func _seed_starting_buildings() -> void:
 					var p: Vector2i = keep_pos + Vector2i(x, y)
 					if not can_build_at(p, kind):
 						continue
-					buildings[p] = {"kind": kind, "complete": true, "tax": 0, "progress": BUILD_WORK_TICKS}
+					buildings[p] = {"kind": kind, "complete": true, "tax": 0,
+						"progress": BUILD_WORK_TICKS,
+						"hp": building_max_hp(kind), "max_hp": building_max_hp(kind)}
 					if kind == "farm":
 						farms += 1
 					else:
@@ -1810,6 +1835,7 @@ func _spawn_dens() -> void:
 			"kind": "goblin_den",
 			"level": 1,
 			"hp": den_hp,
+			"max_hp": den_hp,
 			"food": 8,
 			"gold": 0,
 			"intent": "lurk",
@@ -1895,6 +1921,7 @@ func _try_spawn_den() -> bool:
 		"kind": "goblin_den",
 		"level": 1,
 		"hp": den_hp,
+		"max_hp": den_hp,
 		"food": 8,
 		"gold": 0,
 		"intent": "lurk",
@@ -2625,6 +2652,7 @@ func _place_wild_den(kind_key: String, p: Vector2i, food := WILD_DEN_FOOD_START)
 		"kind": kind_key,
 		"level": 1,
 		"hp": den_hp,
+		"max_hp": den_hp,
 		"food": food,
 		"gold": 0,
 		"unmet": 0,
@@ -4257,10 +4285,15 @@ func mob_accuracy(m): return monster_accuracy(m)
 func mob_melee_damage(m): return monster_melee_damage(m)
 func guard_acc(g): return guard_accuracy(g)
 func monster_acc(m): return monster_accuracy(m)
+
+func _combat_feedback(tile: Vector2i, kind: String, amount: int, side: String) -> void:
+	combat_feedback.append({"tile": tile, "kind": kind, "amount": amount, "side": side})
+
 func _combat_step() -> void:
 	# Simple attrition: foes on neighbouring tiles trade blows. A fighter who
 	# drops to the flee threshold breaks for home; anyone at 0 hp is reaped.
 	# Heroes roll accuracy and hit for a flat, slowly level-scaled amount.
+	combat_feedback.clear()
 	var gobs := []
 	var guards := []
 	var heroes := []
@@ -4309,16 +4342,25 @@ func _combat_step() -> void:
 			for g in bucket:
 				if g.kind == "guard":
 					engaged = true
+					var guard_dmg: int = guard_melee_damage(g)
 					if rng.randf() < guard_accuracy(g):
-						damage += guard_melee_damage(g)
+						damage += guard_dmg
+						_combat_feedback(ft, "hit", guard_dmg, "realm")
+					else:
+						_combat_feedback(g.tile(), "miss", 0, "realm")
 				elif g.kind == "hero":
 					engaged = true
+					var hero_dmg: int = hero_melee_damage(g)
 					if rng.randf() < hero_accuracy(g):
-						damage += hero_melee_damage(g)
+						damage += hero_dmg
 						hitters.append(g)
+						_combat_feedback(ft, "hit", hero_dmg, "realm")
+					else:
+						_combat_feedback(g.tile(), "miss", 0, "realm")
 				elif g.kind == "undead" and g.undead_side == "ally":
 					engaged = true
 					damage += 2
+					_combat_feedback(ft, "hit", 2, "realm")
 		if engaged and foe.state != AgentC.FLEEING:
 			foe.fighting = true
 			foe.behavior_left = 0
@@ -4337,7 +4379,10 @@ func _combat_step() -> void:
 				if (foe.kind == "goblin" or foe.kind == "bandit" or foe.kind == "rat" 						or (foe.kind == "undead" and foe.undead_side != "ally")) 						and foe.adjacent_to(dt):
 					adjacent += 1
 					if rng.randf() < monster_accuracy(foe):
-						enemies += 1
+						enemies += monster_melee_damage(foe)
+						_combat_feedback(dt, "hit", monster_melee_damage(foe), "foe")
+					else:
+						_combat_feedback(foe.tile(), "miss", 0, "foe")
 		if adjacent > 0 and (d.kind == "hero" or d.kind == "guard" 				or d.kind == "undead"):
 			d.fighting = true
 		if enemies > 0:
@@ -4349,12 +4394,23 @@ func _combat_step() -> void:
 		var besiegers := 0
 		for bucket in tiles_for.call(p):
 			for g in bucket:
-				if g.kind == "guard" and rng.randf() < guard_accuracy(g):
-					besiegers += guard_melee_damage(g)
-				elif g.kind == "hero" and rng.randf() < hero_accuracy(g):
-					besiegers += hero_melee_damage(g)
+				if g.kind == "guard":
+					var siege_guard_dmg: int = guard_melee_damage(g)
+					if rng.randf() < guard_accuracy(g):
+						besiegers += siege_guard_dmg
+						_combat_feedback(p, "hit", siege_guard_dmg, "realm")
+					else:
+						_combat_feedback(g.tile(), "miss", 0, "realm")
+				elif g.kind == "hero":
+					var siege_hero_dmg: int = hero_melee_damage(g)
+					if rng.randf() < hero_accuracy(g):
+						besiegers += siege_hero_dmg
+						_combat_feedback(p, "hit", siege_hero_dmg, "realm")
+					else:
+						_combat_feedback(g.tile(), "miss", 0, "realm")
 				elif g.kind == "undead" and g.undead_side == "ally":
 					besiegers += 2
+					_combat_feedback(p, "hit", 2, "realm")
 		if besiegers > 0:
 			den.hp -= besiegers
 			if den.hp <= 0:

@@ -12,7 +12,7 @@ Realm Builder is an indirect kingdom sim. You do not command heroes or choose th
 ## Controls and the Interface
 
 - **Pan and zoom:** drag the map with one finger or the mouse; pinch to zoom. The map is larger than the screen.
-- **Inspect:** tap a building, unit, den, or loot pile to open its card. The card explains what it does, what it is doing now, and the actions available there.
+- **Inspect:** tap a building, unit, den, or loot pile to open its card. The card explains what it does, what it is doing now, and the actions available there. A selected unit or structure also shows its current health with a bar and exact numbers.
 - **Build:** choose a hall in the build bar, tap a map tile to preview it, then press the check button to commit. The ghost turns red when the site is blocked. The X cancels.
 - **Minimap:** bottom-right. It shows only charted ground, the Palace, charted lairs, and heroes. Tap it to jump the main view.
 - **Log:** bottom-left. Reopens the event scrollback, with tick stamps, so you can catch up on raids, arrivals, curses, and tribute.
@@ -152,6 +152,8 @@ Heroes decide for themselves whether a bounty is worth the trip. A bounty's pull
 ## Combat and Threats
 
 Combat is adjacency-based and resolved as attrition. Guards, heroes, and hostile raiders hit each other when they are next to one another. Defenders can break off when badly hurt; rank-and-file raiders are more likely to flee at the last moment. The dead may leave loot, and heroes gain experience from victories.
+
+When fighting breaks out, health bars appear over the combatants and lairs under siege. Floating hit and miss marks show each side's blows, and the inspector shows the exact health of any selected fighter or structure.
 
 **Goblins** live in dens near the wild borders. Hungry dens send warbands at farms and houses. Successful raids make a den bolder and larger. Guards intercept near the realm; heroes are the ones who march out and siege the den itself.
 
