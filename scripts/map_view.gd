@@ -1050,7 +1050,8 @@ func _draw_agents() -> void:
 		# (heroes are the explorers lighting the way).
 		if (a.kind == "goblin" or a.kind == "creature" or a.kind == "bandit" \
 				or a.kind == "rat" \
-				or (a.kind == "undead" and a.undead_side == "hostile")) \
+				or (a.kind == "undead" and a.undead_side == "hostile") \
+				or (a.kind == "hero" and not a.kingdom_owned)) \
 				and _fog_level(a.tile()) < 2:
 			continue
 		var prev: Vector2 = _prev_positions.get(a, a.pos)
@@ -1137,15 +1138,21 @@ func _draw_agents() -> void:
 					draw_circle(c + Vector2(5.0, -4.0), 2.5, Color(0.7, 0.75, 0.45))
 			"hero":
 				# Class-colored figure with a sword and level pips overhead.
-				draw_circle(c, 5.0, HERO_COLORS.get(a.hero_class, Color(0.8, 0.8, 0.8)))
-				draw_line(c + Vector2(3, 2), c + Vector2(-3, -6), Color(0.9, 0.9, 0.95), 1.5)
-				if pouch > 0:
+				# A dismissed hero is greyed out: no longer one of ours.
+				var owned: bool = a.kingdom_owned
+				var body := HERO_COLORS.get(a.hero_class, Color(0.8, 0.8, 0.8)) \
+					if owned else Color(0.5, 0.5, 0.5)
+				draw_circle(c, 5.0, body)
+				draw_line(c + Vector2(3, 2), c + Vector2(-3, -6),
+					Color(0.9, 0.9, 0.95) if owned else Color(0.65, 0.65, 0.65), 1.5)
+				if owned and pouch > 0:
 					draw_circle(c + Vector2(5.0, -5.0), 2.5, GOLD)
-				for i in clampi(level, 0, 5):
-					draw_circle(c + Vector2(-6 + i * 4, -9), 1.5, GOLD)
-				for i in clampi(gear, 0, 4):
-					draw_circle(c + Vector2(-6 + i * 4, -13), 1.5,
-						Color(0.72, 0.8, 0.9))
+				if owned:
+					for i in clampi(level, 0, 5):
+						draw_circle(c + Vector2(-6 + i * 4, -9), 1.5, GOLD)
+					for i in clampi(gear, 0, 4):
+						draw_circle(c + Vector2(-6 + i * 4, -13), 1.5,
+							Color(0.72, 0.8, 0.9))
 			_:
 				draw_circle(c, 4.0, Color(0.85, 0.72, 0.55))
 				if carrying > 0:

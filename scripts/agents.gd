@@ -62,6 +62,9 @@ const PROTECT := "protect"
 const TERRAIN := "terrain"
 
 var kind := "peasant"
+# A hero dismissed by the crown stops being the realm's agent immediately,
+# even while still walking off the map: no vision, no duties, no allegiance.
+var kingdom_owned := true
 var pos := Vector2.ZERO
 var state := IDLE
 var purpose := ""
@@ -86,6 +89,9 @@ var loot_kind := ""
 # Hero layer (M4): class row id, scored goal, and the usual leveling kit.
 var hero_class := ""
 var goal := ""
+# Why a hero is walking out, for the roster's recent-history record.
+var leave_reason := ""
+var history_recorded := false
 var quest_den := Vector2i.ZERO
 var level := 1
 var xp := 0

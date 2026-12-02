@@ -384,7 +384,8 @@ func _agents_here(p: Vector2i) -> Array:
 		if a.tile() != p:
 			continue
 		if (a.kind == "goblin" or a.kind == "creature" or a.kind == "rat" \
-				or (a.kind == "undead" and a.undead_side == "hostile")) \
+				or (a.kind == "undead" and a.undead_side == "hostile") \
+				or (a.kind == "hero" and not a.kingdom_owned)) \
 				and not sim.explored_at(p):
 			continue
 		here.append(a)
@@ -534,7 +535,7 @@ func dens_reachable(p: Vector2i) -> bool:
 
 func _on_inspect_action() -> void:
 	if selected_unit != null:
-		if selected_unit.kind == "hero":
+		if selected_unit.kind == "hero" and selected_unit.kingdom_owned:
 			sim.dismiss_hero(selected_unit)
 			_refresh_world_views()
 		return
@@ -575,13 +576,15 @@ func _inspect_agent(a) -> void:
 	inspect_blurb.text = Descriptions.hero_blurb(a) if a.kind == "hero" else ""
 	_show_health("Health", int(a.hp), int(a.max_hp))
 	inspect_status.text = Descriptions.agent_activity(a)
-	if a.kind == "hero":
+	if a.kind == "hero" and a.kingdom_owned:
 		inspect_status.text += "\nAccuracy %d%% · melee %d" % [
 			roundi(sim.hero_accuracy(a) * 100.0), sim.hero_melee_damage(a)]
+	elif a.kind == "hero":
+		inspect_status.text += "\nNo longer serves the realm"
 	var here := _agents_here(selected_tile)
 	here.erase(a)
 	_show_units(here, false)
-	if a.kind == "hero":
+	if a.kind == "hero" and a.kingdom_owned:
 		var leaving: bool = a.purpose == "leave" or a.goal == "leave" \
 			or sim._removals.has(a)
 		inspect_action.text = "Leaving the realm" if leaving else "Dismiss hero"
@@ -867,21 +870,26 @@ func _refresh_hero_roster() -> void:
 	if hero_roster_panel == null or not hero_roster_panel.visible:
 		return
 	var roster: Array = sim.hero_roster()
-	var ids := []
+	var history: Array = sim.hero_history
+	var parts := []
 	for a in roster:
-		ids.append(str(a.get_instance_id()))
-	var signature := ",".join(ids)
+		parts.append(str(a.get_instance_id()))
+	parts.append("|")
+	for record in history:
+		parts.append("%s:%d:%d:%s" % [
+			record.get("class", ""), int(record.get("level", 1)),
+			int(record.get("tick", 0)), record.get("cause", ""),
+		])
+	var signature := ";".join(parts)
 	if signature != hero_roster_signature:
 		hero_roster_signature = signature
-		_rebuild_hero_roster(roster)
-	if roster.is_empty():
-		return
+		_rebuild_hero_roster(roster, history)
 	for i in roster.size():
 		var row := hero_roster_list.get_child(i) as Button
 		if row != null:
 			row.text = _hero_roster_line(roster[i])
 
-func _rebuild_hero_roster(roster: Array) -> void:
+func _rebuild_hero_roster(roster: Array, history: Array) -> void:
 	for child in hero_roster_list.get_children():
 		hero_roster_list.remove_child(child)
 		child.queue_free()
@@ -891,7 +899,6 @@ func _rebuild_hero_roster(roster: Array) -> void:
 		empty.add_theme_font_size_override("font_size", 20)
 		empty.add_theme_color_override("font_color", Color(0.56, 0.56, 0.56))
 		hero_roster_list.add_child(empty)
-		return
 	for a in roster:
 		var row := Button.new()
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -900,9 +907,26 @@ func _rebuild_hero_roster(roster: Array) -> void:
 		row.text = _hero_roster_line(a)
 		row.pressed.connect(_on_roster_hero_pressed.bind(a))
 		hero_roster_list.add_child(row)
+	if not history.is_empty():
+		var header := Label.new()
+		header.text = "Recently departed"
+		header.add_theme_font_size_override("font_size", 18)
+		header.add_theme_color_override("font_color", Color(0.72, 0.68, 0.56))
+		hero_roster_list.add_child(header)
+		for record in history:
+			var line := Label.new()
+			line.text = _hero_history_line(record)
+			line.add_theme_font_size_override("font_size", 18)
+			line.add_theme_color_override("font_color", Color(0.62, 0.62, 0.62))
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			hero_roster_list.add_child(line)
 
 func _hero_roster_line(a) -> String:
 	return "%s — %s" % [Descriptions.unit_title(a), Descriptions.agent_activity(a)]
+
+func _hero_history_line(record: Dictionary) -> String:
+	return "%s — %s" % [Descriptions.hero_history_title(record),
+		Descriptions.hero_history_status(record)]
 
 func _on_roster_hero_pressed(a) -> void:
 	if not sim.agents.has(a):

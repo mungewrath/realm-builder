@@ -124,11 +124,15 @@ func _draw() -> void:
 				or a.kind == "rat" \
 				or (a.kind == "undead" and a.undead_side == "hostile"):
 			continue
+		if a.kind == "hero" and not a.kingdom_owned \
+				and not sim.explored_at(a.tile()):
+			continue
 		if a.kind == "peasant":
 			continue # too many dots; the realm folk live where you can see
 		var col := Color(0.45, 0.55, 0.7)
 		if a.kind == "hero":
-			col = Color(0.95, 0.95, 0.95)
+			col = Color(0.95, 0.95, 0.95) if a.kingdom_owned \
+				else Color(0.5, 0.5, 0.5)
 		elif a.kind == "undead":
 			col = Color(0.62, 0.76, 0.7)
 		draw_rect(Rect2(Vector2(a.tile()) * _px, Vector2(_px, _px)), col)

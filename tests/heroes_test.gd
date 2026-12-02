@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_hero_cap_scaling()
 	_test_over_cap_warnings_and_departure()
 	_test_dismiss_hero()
+	_test_dismissed_hero_has_no_line_of_sight()
 	_test_long_run()
 	print("RESULT: %s" % ["PASS" if not failed else "FAIL"])
 	quit(1 if failed else 0)
@@ -529,6 +530,11 @@ func _test_death_drops_loot() -> void:
 		_fail("dead hero not reaped")
 	if sim.heroes_fallen != 1:
 		_fail("hero fall not accounted")
+	if sim.hero_history.size() != 1:
+		_fail("fallen hero missing from recent history: %s" % sim.hero_history)
+	elif String(sim.hero_history[0].get("cause", "")) != "fallen" \
+			or String(sim.hero_history[0].get("class", "")) != "rogue":
+		_fail("fallen hero history wrong: %s" % sim.hero_history)
 	# The hero may take one last step on its death tick, so only assert the
 	# pile exists with the right gold, near where it fell.
 	if sim.loot_piles.size() != 1 or int(sim.loot_piles.values()[0]) != 25:
@@ -800,6 +806,22 @@ func _test_dismiss_hero() -> void:
 		return
 	if h.purpose != "leave" or h.goal != "leave":
 		_fail("dismissed hero is not leaving: %s/%s" % [h.purpose, h.goal])
+	# Dismissal is immediate: the hero is no longer the realm's agent even
+	# while still walking to the rim.
+	if h.kingdom_owned:
+		_fail("dismissed hero is still kingdom-owned")
+	if sim.hero_count() != 0 or not sim.hero_roster().is_empty():
+		_fail("dismissed hero still counts in the active roster")
+	if sim._count_kind("hero") != 0:
+		_fail("dismissed hero still counts against the hero cap")
+	if sim._is_defender_agent(h):
+		_fail("dismissed hero still fights as a realm defender")
+	# Nothing should overwrite the exit plan before they leave.
+	for i in 20:
+		sim._assign_heroes()
+		sim._hero_aggro_tick()
+	if h.purpose != "leave" or h.goal != "leave":
+		_fail("dismissed hero forgot they were leaving: %s/%s" 			% [h.purpose, h.goal])
 	sim.heroes_enabled = false # let the exit walk finish without new plans
 	for i in 500:
 		sim.update()
@@ -809,6 +831,30 @@ func _test_dismiss_hero() -> void:
 		_fail("dismissed hero never left the realm")
 	if sim.hero_count() != 0:
 		_fail("hero count did not drop after departure")
+	if sim.hero_history.size() != 1 \
+			or String(sim.hero_history[0].get("cause", "")) != "dismissed":
+		_fail("dismissed hero missing from recent history: %s" % sim.hero_history)
+
+func _test_dismissed_hero_has_no_line_of_sight() -> void:
+	var sim = _make_sim(283)
+	sim.raids_enabled = false
+	var h = _spawn_at(sim, "rogue", sim.keep_pos)
+	if h == null:
+		return
+	sim.dismiss_hero(h)
+	sim.set_fog_enabled(true)
+	var far := Vector2i(20, 20)
+	if sim.explored_at(far):
+		_fail("test tile was already charted")
+		return
+	# Even if the departing hero walks through the dark, they no longer
+	# light it for the realm.
+	h.pos = Vector2(far) + Vector2(0.5, 0.5)
+	h.fog_tile = Vector2i(-1, -1)
+	var before: int = sim.tiles_explored
+	sim._fog_tick()
+	if sim.tiles_explored != before or sim.explored_at(far):
+		_fail("dismissed hero still revealed the map")
 
 func _test_long_run() -> void:
 	# ~10 game years with everything on: raids, heroes, bounties posted by

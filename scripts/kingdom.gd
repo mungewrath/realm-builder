@@ -654,6 +654,10 @@ var hero_search_radius := 10
 var heroes_spawned := 0
 var heroes_fallen := 0
 var heroes_departed := 0
+# Recently departed or deceased heroes, newest first: class, level, tick and
+# cause, so the roster can remember them after they are gone from the map.
+var hero_history: Array = []
+var hero_history_max := 20
 var _hero_over_cap_warnings_left := 2
 var _hero_over_cap_warn_in := 0
 var dens_cleared_by_heroes := 0
@@ -799,6 +803,8 @@ func _reveal_everything() -> void:
 	fog_version += 1
 
 func _reveal_radius(a) -> float:
+	if not a.kingdom_owned:
+		return 0.0
 	return HERO_REVEAL if a.kind == "hero" else WORKER_REVEAL
 
 func _stamp_explored(p: Vector2i, radius: float) -> void:
@@ -829,6 +835,9 @@ func _fog_tick() -> void:
 	if not fog_enabled:
 		return
 	for a in agents:
+		# Dismissed heroes and the reaped are no longer the realm's eyes.
+		if not a.kingdom_owned or _removals.has(a):
+			continue
 		# Only the realm's folk chart the map. Goblins, bandits and wild
 		# creatures reveal nothing — the wild keeps its secrets.
 		if a.kind == "goblin" or a.kind == "creature" or a.kind == "bandit" \
@@ -1405,8 +1414,8 @@ func _graveyard_tick(p: Vector2i, b: Dictionary) -> void:
 
 func _has_necromancer() -> bool:
 	for a in agents:
-		if a.kind == "hero" and a.hero_class == "necromancer" \
-				and not _removals.has(a):
+		if a.kind == "hero" and a.kingdom_owned \
+				and a.hero_class == "necromancer" and not _removals.has(a):
 			return true
 	return false
 
@@ -1511,6 +1520,8 @@ func _nearest_living_near(from_agent, center: Vector2i, radius: int):
 	var r2 := radius * radius
 	for e in agents:
 		if e == from_agent or e.hp <= 0 or _removals.has(e):
+			continue
+		if not e.kingdom_owned:
 			continue
 		if e.kind != "hero" and e.kind != "guard" and e.kind != "peasant":
 			continue
@@ -3187,7 +3198,8 @@ func _bandit_tick() -> void:
 			_spawn_bandit(p)
 	var purses := []
 	for a in agents:
-		if (a.kind == "collector" or a.kind == "hero") and int(a.pouch) > 0:
+		if (a.kind == "collector" or a.kind == "hero") \
+				and a.kingdom_owned and int(a.pouch) > 0:
 			purses.append(a)
 	for a in agents:
 		if a.kind != "bandit" or a.fighting:
@@ -3470,8 +3482,11 @@ func _pick_hall(cls: String) -> Vector2i:
 func _count_kind(kind: String) -> int:
 	var n := 0
 	for a in agents:
-		if a.kind == kind:
-			n += 1
+		if a.kind != kind:
+			continue
+		if kind == "hero" and not a.kingdom_owned:
+			continue
+		n += 1
 	return n
 
 func _count_complete(kind: String) -> int:
@@ -3875,7 +3890,7 @@ func _hero_aggro_tick() -> void:
 		if _is_hostile_agent(e) and e.hp > 0 and not _removals.has(e):
 			hostiles.append(e)
 	for a in agents:
-		if a.kind != "hero":
+		if a.kind != "hero" or not a.kingdom_owned:
 			continue
 		if a.state == AgentC.FLEEING or a.fighting:
 			continue
@@ -3930,7 +3945,7 @@ func _foe_raiding(e) -> bool:
 
 func _assign_heroes() -> void:
 	for a in agents:
-		if a.kind != "hero":
+		if a.kind != "hero" or not a.kingdom_owned:
 			continue
 		# An explore venture can be invalidated while underway (a posted
 		# flag gets claimed, or a frontier tile gets charted by someone
@@ -3980,6 +3995,7 @@ func _hero_decide(h) -> void:
 	h.decision_left = 2 + rng.randi_range(0, 4)
 	match goal:
 		"leave":
+			h.leave_reason = "restless"
 			h.assign(_leave_target(from), AgentC.LEAVE)
 		"gear":
 			h.assign(_nearest_forge_with_gear(from), AgentC.GEAR)
@@ -4019,21 +4035,43 @@ func _hero_decide(h) -> void:
 func hero_count() -> int:
 	var n := 0
 	for a in agents:
-		if a.kind == "hero" and not _removals.has(a):
+		if a.kind == "hero" and a.kingdom_owned and not _removals.has(a):
 			n += 1
 	return n
 
 func hero_roster() -> Array:
+	# Only heroes still in the realm's service; a dismissed hero is on the
+	# road out and belongs in the recent-history list instead.
 	var roster := []
 	for a in agents:
-		if a.kind == "hero":
+		if a.kind == "hero" and a.kingdom_owned and not _removals.has(a):
 			roster.append(a)
 	return roster
 
+func _record_hero_history(h, cause: String) -> void:
+	if h.history_recorded:
+		return
+	h.history_recorded = true
+	hero_history.push_front({
+		"class": h.hero_class,
+		"level": h.level,
+		"tick": tick,
+		"cause": cause,
+	})
+	while hero_history.size() > hero_history_max:
+		hero_history.pop_back()
+
 func dismiss_hero(h) -> bool:
 	# Player-directed departure, using the same road out as an over-cap hero.
-	if h == null or not agents.has(h) or h.kind != "hero" or _removals.has(h):
+	if h == null or not agents.has(h) or h.kind != "hero" \
+			or not h.kingdom_owned or _removals.has(h):
 		return false
+	# The crown's leash is cut at once, not when the hero reaches the rim.
+	# A dismissed hero no longer scouts, fights, counts against the cap, or
+	# answers the realm's plans; they simply walk off as an unowned wanderer.
+	h.kingdom_owned = false
+	h.leave_reason = "dismissed"
+	_record_hero_history(h, "dismissed")
 	var target := _leave_target(h.tile())
 	h.fighting = false
 	h.target_agent = null
@@ -4057,6 +4095,8 @@ func hero_leave(h) -> void:
 	# A hero who has had enough simply walks out; the realm keeps no leash.
 	if _removals.has(h):
 		return
+	var cause: String = h.leave_reason if h.leave_reason != "" else "left"
+	_record_hero_history(h, cause)
 	_removals.append(h)
 	heroes_departed += 1
 	last_event = "The %s leaves the realm" % HERO_CLASSES[h.hero_class].title
@@ -4064,6 +4104,7 @@ func hero_leave(h) -> void:
 func _druid_depart(h) -> void:
 	if _removals.has(h):
 		return
+	_record_hero_history(h, "defiled")
 	_removals.append(h)
 	druids_departed += 1
 	heroes_departed += 1
@@ -4225,8 +4266,10 @@ func _is_hostile_agent(a) -> bool:
 	return a.kind == "undead" and a.undead_side == "hostile"
 
 func _is_defender_agent(a) -> bool:
-	if a.kind == "guard" or a.kind == "hero":
+	if a.kind == "guard":
 		return true
+	if a.kind == "hero":
+		return a.kingdom_owned
 	return a.kind == "undead" and a.undead_side == "ally"
 
 func adjacent_foes(a) -> int:
@@ -4310,7 +4353,7 @@ func _combat_step() -> void:
 			rats.append(a)
 		elif a.kind == "guard":
 			guards.append(a)
-		elif a.kind == "hero":
+		elif a.kind == "hero" and a.kingdom_owned:
 			heroes.append(a)
 		elif a.kind == "undead":
 			if a.undead_side == "ally":
@@ -4348,7 +4391,7 @@ func _combat_step() -> void:
 						_combat_feedback(ft, "hit", guard_dmg, "realm")
 					else:
 						_combat_feedback(g.tile(), "miss", 0, "realm")
-				elif g.kind == "hero":
+				elif g.kind == "hero" and g.kingdom_owned:
 					engaged = true
 					var hero_dmg: int = hero_melee_damage(g)
 					if rng.randf() < hero_accuracy(g):
@@ -4401,7 +4444,7 @@ func _combat_step() -> void:
 						_combat_feedback(p, "hit", siege_guard_dmg, "realm")
 					else:
 						_combat_feedback(g.tile(), "miss", 0, "realm")
-				elif g.kind == "hero":
+				elif g.kind == "hero" and g.kingdom_owned:
 					var siege_hero_dmg: int = hero_melee_damage(g)
 					if rng.randf() < hero_accuracy(g):
 						besiegers += siege_hero_dmg
@@ -4437,7 +4480,7 @@ func _clear_den(p: Vector2i) -> void:
 	_thaw_separated_feud()
 	var claimant = null
 	for a in agents:
-		if a.kind == "hero" and a.adjacent_to(p):
+		if a.kind == "hero" and a.kingdom_owned and a.adjacent_to(p):
 			claimant = a
 			break
 	if claimant != null:
@@ -4484,6 +4527,7 @@ func _reap() -> void:
 					# — a rogue, say — can race to it.
 					heroes_fallen += 1
 					fallen_hero_class = a.hero_class
+					_record_hero_history(a, "fallen")
 					_record_corpse(a.tile())
 					if a.pouch > 0:
 						loot_piles[a.tile()] = int(loot_piles.get(a.tile(), 0)) + a.pouch

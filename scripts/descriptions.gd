@@ -212,6 +212,25 @@ static func hero_title(a) -> String:
 static func hero_blurb(a) -> String:
 	return HERO_BLURBS.get(a.hero_class, "An adventurer of uncertain stripe.")
 
+static func hero_history_title(record: Dictionary) -> String:
+	return "%s · level %d" % [
+		HERO_TITLES.get(record.get("class", ""), "Adventurer"),
+		int(record.get("level", 1)),
+	]
+
+static func hero_history_status(record: Dictionary) -> String:
+	match String(record.get("cause", "")):
+		"fallen":
+			return "fell in battle"
+		"dismissed":
+			return "was dismissed from the realm"
+		"defiled":
+			return "turned away from a defiled realm"
+		"restless":
+			return "left the realm as it could not support them"
+		_:
+			return "left the realm"
+
 static func unit_title(a) -> String:
 	if a.kind == "hero":
 		return hero_title(a)
