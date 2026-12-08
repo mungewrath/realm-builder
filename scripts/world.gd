@@ -5,11 +5,11 @@ const MOUNTAIN := 3
 const SWAMP := 4
 
 # The map is a base 48x32 world scaled uniformly. MAP_SCALE 1 is the original
-# realm; 5 gives a 240x160 wilderness (25x the ground). Blob counts scale with
+# realm; 3 gives a 144x96 wilderness (9x the ground). Blob counts scale with
 # area so forest and marsh keep their shares instead of drowning in grass.
 const BASE_SIZE_X := 48
 const BASE_SIZE_Y := 32
-const MAP_SCALE := 5
+const MAP_SCALE := 3
 const SIZE_X := BASE_SIZE_X * MAP_SCALE
 const SIZE_Y := BASE_SIZE_Y * MAP_SCALE
 

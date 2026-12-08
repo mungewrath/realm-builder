@@ -15,7 +15,7 @@ func _initialize() -> void:
 	sim.keep_trickle = 0 # exact starting-state accounting; trickle checked below
 	var failed := false
 
-	if sim.gold != 50 or sim.pop != 5 or sim.pop_cap != 5:
+	if sim.gold != 500 or sim.pop != 5 or sim.pop_cap != 5:
 		failed = true
 		print("FAIL: bad starting state")
 	if sim.agents.size() != 4:
@@ -32,7 +32,7 @@ func _initialize() -> void:
 	if not sim.build_at("house", spot):
 		failed = true
 		print("FAIL: house build failed")
-	if sim.gold != 35:
+	if sim.gold != 455:
 		failed = true
 		print("FAIL: house cost not applied: %d" % sim.gold)
 	if sim.buildings[spot].complete or sim.houses != 0 or sim.pop_cap != 5:
@@ -133,7 +133,8 @@ func _initialize() -> void:
 		"blacksmith": Vector2i(2, 1),
 		"ranger_hut": Vector2i(2, 1),
 		"mead_hall": Vector2i(2, 1),
-		"guardhouse": Vector2i(2, 1),
+		"guardhouse": Vector2i(1, 1),
+		"training_hall": Vector2i(2, 1),
 		"farm": Vector2i(1, 1),
 		"house": Vector2i(1, 1),
 	}

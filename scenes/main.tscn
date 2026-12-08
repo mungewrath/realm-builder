@@ -72,91 +72,98 @@ unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Farm 10g"
+text = "Farm 30g"
 
 [node name="HouseButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "House 15g"
+text = "House 45g"
 
 [node name="GuardButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Guard 30g"
+text = "Guard 100g"
+
+[node name="TrainingButton" type="Button" parent="UI/Root/BuildBar"]
+unique_name_in_owner = true
+toggle_mode = true
+custom_minimum_size = Vector2(108, 52)
+theme_override_font_sizes/font_size = 20
+text = "Training 150g"
 
 [node name="TavernButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Tavern 25g"
+text = "Tavern 125g"
 
 [node name="MarketButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Market 30g"
+text = "Market 150g"
 
 [node name="ShrineButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Shrine 35g"
+text = "Shrine 175g"
 
 [node name="BlacksmithButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Forge 40g"
+text = "Forge 200g"
 
 [node name="WizardButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Tower 60g"
+text = "Tower 300g"
 
 [node name="RangerButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Ranger 30g"
+text = "Ranger 150g"
 
 [node name="MeadButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Mead 45g"
+text = "Mead 225g"
 
 [node name="HerbalistButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Grove 35g"
+text = "Grove 175g"
 
 [node name="GraveyardButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Grave 50g"
+text = "Grave 250g"
 
 [node name="SewersButton" type="Button" parent="UI/Root/BuildBar"]
 unique_name_in_owner = true
 toggle_mode = true
 custom_minimum_size = Vector2(108, 52)
 theme_override_font_sizes/font_size = 20
-text = "Sewers 40g"
+text = "Sewers 200g"
 
 [node name="DevButton" type="Button" parent="UI/Root"]
 unique_name_in_owner = true

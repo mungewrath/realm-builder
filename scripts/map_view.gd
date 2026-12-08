@@ -22,6 +22,7 @@ const BUILDING_COLORS := {
 	"farm": Color(0.78, 0.62, 0.2),
 	"house": Color(0.55, 0.3, 0.2),
 	"guardhouse": Color(0.58, 0.6, 0.66),
+	"training_hall": Color(0.6, 0.46, 0.3),
 	"tavern": Color(0.45, 0.3, 0.18),
 	"market": Color(0.55, 0.42, 0.26),
 	"shrine": Color(0.8, 0.78, 0.72),
@@ -111,6 +112,7 @@ func setup(w, sim_ref) -> void:
 	sim = sim_ref
 	buildings = sim.buildings
 	_bake_scale = 2.0 if world.SIZE_X <= 96 else 1.0
+	scale = Vector2(MAX_SCALE, MAX_SCALE)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	set_process(true)
 	queue_redraw()
@@ -713,6 +715,22 @@ func _draw_building(p: Vector2i, b: Dictionary) -> void:
 				pole + Vector2(0, -14), pole + Vector2(9, -11), pole + Vector2(0, -8),
 			])
 			draw_colored_polygon(pennant, Color(0.45, 0.6, 0.85))
+		"training_hall":
+			# An open drill yard with a timber hall and practice posts.
+			draw_rect(Rect2(origin + Vector2(4, 18), Vector2(w - 8, h - 22)),
+				Color(0.52, 0.42, 0.28))
+			draw_rect(Rect2(origin + Vector2(5, 13), Vector2(w / 2.0 - 8, h - 18)),
+				BUILDING_COLORS[kind])
+			var drill_roof := PackedVector2Array([
+				origin + Vector2(w / 4.0, 2), origin + Vector2(2, 14),
+				origin + Vector2(w / 2.0 - 3, 14),
+			])
+			draw_colored_polygon(drill_roof, Color(0.32, 0.22, 0.13))
+			for n in 2:
+				var post := origin + Vector2(w - 20 + n * 12, h - 20)
+				draw_line(post, post + Vector2(0, 15), Color(0.35, 0.24, 0.14), 2.5)
+				draw_line(post + Vector2(-5, 3), post + Vector2(5, 3),
+					Color(0.75, 0.68, 0.5), 2.0)
 		"tavern":
 			# Timber hall with a pitched roof and a hanging ale sign.
 			draw_rect(Rect2(origin + Vector2(4, 14), Vector2(w - 8, h - 18)), BUILDING_COLORS[kind])
@@ -1140,7 +1158,7 @@ func _draw_agents() -> void:
 				# Class-colored figure with a sword and level pips overhead.
 				# A dismissed hero is greyed out: no longer one of ours.
 				var owned: bool = a.kingdom_owned
-				var body := HERO_COLORS.get(a.hero_class, Color(0.8, 0.8, 0.8)) \
+				var body: Color = HERO_COLORS.get(a.hero_class, Color(0.8, 0.8, 0.8)) \
 					if owned else Color(0.5, 0.5, 0.5)
 				draw_circle(c, 5.0, body)
 				draw_line(c + Vector2(3, 2), c + Vector2(-3, -6),

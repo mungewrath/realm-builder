@@ -56,7 +56,7 @@ Villagers become visible agents, and money/buildings get their real mechanics.
   the keep) walks a round house-to-house, collects gold, and deposits it at
   the keep. Uncollected tax caps (or decays) — soft pressure to keep peasants
   safe and roads of the realm short. Replaces the abstract `gold += pop`.
-- Peasants flee raiders (behavior stub reused in M3).
+- Peasants keep working when a raid begins; they only break off if hurt.
 - Tests: construction completion accounting, tax collected vs. houses on the
   round, delivery sums over N ticks, no stuck agents in long-run sims
   (deadlock check).

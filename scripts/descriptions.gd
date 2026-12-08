@@ -8,6 +8,7 @@ const BUILDING_TITLES := {
 	"farm": "Farm",
 	"house": "House",
 	"guardhouse": "Guardhouse",
+	"training_hall": "Training Hall",
 	"tavern": "Tavern",
 	"market": "Market",
 	"shrine": "Shrine",
@@ -25,6 +26,7 @@ const BUILDING_BLURBS := {
 	"farm": "Golden rows of grain. Peasants walk out from the keep to work the soil and haul provisions home. Goblins are said to raid farms first.",
 	"house": "A steep-roofed cottage. Each one raises the number of souls the keep can feed, and owes the crown a slow drip of taxes.",
 	"guardhouse": "A squat stone watch-tower. It raises a small company of guards who patrol the nearby fields and drive off raiders.",
+	"training_hall": "A broad yard of packed earth and practice posts. Warriors drill here, and a steady stream of them signs on with the realm.",
 	"tavern": "A smoky hall of cheap ale and tall tales. Adventurers drift toward it — rogues especially — and rest here between ventures.",
 	"market": "Stalls and scales. Heroes spend their plunder here, and the realm profits from every trade.",
 	"shrine": "Quiet candles and old blessings. The righteous are drawn to it, and evil lairs draw their wrath.",
@@ -327,6 +329,8 @@ static func building_status(kind: String, p: Vector2i, b: Dictionary, sim) -> St
 			return s
 		"guardhouse":
 			return _guardhouse_status(p, sim)
+		"training_hall":
+			return _training_hall_status(p, sim)
 		"tavern":
 			var s := "The fire is warm and the ale is cheap; adventurers trade rumors of gold and glory."
 			if int(b.tax) > 0:
@@ -446,6 +450,21 @@ static func _guardhouse_status(p: Vector2i, sim) -> String:
 		return "The watch is out driving off raiders."
 	return "Guards drill in the yard, spears ready."
 
+static func _training_hall_status(p: Vector2i, sim) -> String:
+	var warriors := 0
+	var away := 0
+	for a in sim.agents:
+		if a.kind != "hero" or a.home != p:
+			continue
+		warriors += 1
+		if a.state != "idle":
+			away += 1
+	if warriors == 0:
+		return "Practice posts stand empty, waiting for the first warrior to sign on."
+	if away > 0:
+		return "Warriors drill and spar, and some are out winning their spurs."
+	return "Warriors drill and spar, blades bright in the yard."
+
 static func _creature_activity(a) -> String:
 	# The wilds' folk: what a beast of this species is up to.
 	if a.carrying > 0:
@@ -519,6 +538,8 @@ static func _hero_home_name(a) -> String:
 			return "tavern"
 		"guardhouse":
 			return "guardhouse"
+		"training_hall":
+			return "training hall"
 		"shrine":
 			return "shrine"
 		"blacksmith":

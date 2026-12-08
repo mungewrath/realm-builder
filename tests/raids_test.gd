@@ -10,8 +10,12 @@ var failed := false
 
 func _initialize() -> void:
 	_test_dens_spawned()
+	_test_den_muster_jitter()
 	_test_raid_pacing()
 	_test_goblin_behaviors()
+	_test_raid_targets_prefer_farms()
+	_test_raids_do_not_scatter_peasants()
+	_test_raiders_damage_before_razing()
 	_test_raid_razes_and_recovery()
 	_test_den_growth()
 	_test_guards_spawn_and_intercept()
@@ -86,21 +90,54 @@ func _test_dens_spawned() -> void:
 	if sim.dens.is_empty():
 		_fail("no dens spawned on mountain edges")
 		return
+	var foods := {}
 	for p in sim.dens:
 		if sim.world.get_terrain(p) != 3:
 			_fail("den not on mountain at %s" % p)
 		if int(sim.dens[p].level) < 1 or int(sim.dens[p].hp) <= 0:
 			_fail("den at %s has bad level/hp" % p)
-		if int(sim.dens[p].food) <= 0:
-			_fail("den at %s starts with no provisions" % p)
+		var food := int(sim.dens[p].food)
+		foods[food] = true
+		if food < sim.DEN_START_FOOD_MIN or food > sim.DEN_START_FOOD_MAX:
+			_fail("den at %s started with out-of-range food %d" % [p, food])
 		if sim.dens[p].intent == "":
 			_fail("den at %s has no initial mood" % p)
 		# The den must have a way down into the realm.
 		var door: Vector2i = sim.den_doorstep(p, sim.keep_pos)
 		if door == p:
 			_fail("den at %s has no walkable doorstep" % p)
+	# Starting larders vary, so the dens do not all turn hungry together.
+	if foods.size() < 2:
+		_fail("goblin dens all started with the same food: %s" % foods.keys())
 	if _count(sim, "goblin") != 0:
 		_fail("goblins should muster over time, not at world creation")
+
+func _test_den_muster_jitter() -> void:
+	# Dens start on a jittered muster clock, and every later muster rolls a
+	# fresh wait between 1x and 2x the base interval.
+	var sim = _make_sim(181)
+	var lo: int = sim.den_muster_ticks
+	var hi: int = lo * 2
+	var seen := {}
+	for p in sim.dens:
+		var wait := int(sim.dens[p].next_muster)
+		if wait < lo or wait > hi:
+			_fail("initial den muster wait out of range: %d" % wait)
+		seen[wait] = true
+	if seen.size() < 2:
+		_fail("initial den musters were not jittered")
+	var p: Vector2i = sim.dens.keys()[0]
+	var den: Dictionary = sim.dens[p]
+	seen.clear()
+	for i in 20:
+		den.next_muster = 1
+		sim._den_muster(p, den, 999)
+		var wait := int(den.next_muster)
+		if wait < lo or wait > hi:
+			_fail("den muster interval out of range: %d" % wait)
+		seen[wait] = true
+	if seen.size() < 2:
+		_fail("den muster intervals were not jittered")
 
 func _test_raid_pacing() -> void:
 	var sim = _make_sim(103)
@@ -168,6 +205,87 @@ func _test_goblin_behaviors() -> void:
 	if max_food <= 8:
 		_fail("foragers never added to the den's provisions (max food %d)" % max_food)
 
+func _test_raid_targets_prefer_farms() -> void:
+	# A farm in sight wins even when a house is closer. With no farm in sight
+	# the warband falls on the nearest building instead.
+	var sim = _make_sim(171)
+	sim.buildings.clear()
+	var farm := Vector2i(0, 0)
+	var house := Vector2i(2, 0)
+	sim.buildings[farm] = {"kind": "farm", "complete": true, "tax": 0}
+	sim.buildings[house] = {"kind": "house", "complete": true, "tax": 0}
+	if sim._nearest_raid_target(Vector2i(10, 0)) != farm:
+		_fail("raiders ignored an in-sight farm for a closer house")
+	var beyond := Vector2i(sim.RAID_FARM_SIGHT + 30, 0)
+	if sim._nearest_raid_target(beyond) != house:
+		_fail("raiders ignored the nearest building when no farm was in sight")
+	# Other standing buildings are valid fallbacks too.
+	var training := Vector2i(4, 0)
+	sim.buildings[training] = {"kind": "training_hall", "complete": true}
+	sim.buildings.erase(house)
+	if sim._nearest_raid_target(beyond) != training:
+		_fail("raiders would not fall on a nearby non-farm building")
+
+func _test_raids_do_not_scatter_peasants() -> void:
+	# A raid is a threat on the horizon, not a panic button: peasants keep
+	# working until an enemy is actually upon them.
+	var sim = _make_sim(175)
+	var farm: Vector2i = sim.keep_pos + Vector2i(1, 1)
+	sim.buildings[farm] = {"kind": "farm", "complete": true, "tax": 0, "progress": 4}
+	var AgentC = load("res://scripts/agents.gd")
+	var p = AgentC.new()
+	p.setup(sim, "peasant", farm)
+	p.target = farm
+	p.purpose = AgentC.FARM
+	p.state = AgentC.ACTING
+	sim.agents.append(p)
+	sim._launch_raid(sim.dens.keys()[0], [])
+	if p.state == AgentC.FLEEING:
+		_fail("peasant fled when a raid was launched")
+	if sim.last_event.findn("flee") != -1:
+		_fail("raid launch still announced fleeing peasants")
+
+func _test_raiders_damage_before_razing() -> void:
+	# A raider hammers at a building's health instead of vanishing it on a
+	# timer. The final blow still razes the structure.
+	var sim = _make_sim(177)
+	sim.buildings.clear()
+	var farm := Vector2i(0, 0)
+	var max_hp: int = sim.building_max_hp("farm")
+	sim.buildings[farm] = {"kind": "farm", "complete": true, "tax": 0,
+		"hp": max_hp, "max_hp": max_hp}
+	var AgentC = load("res://scripts/agents.gd")
+	var g = AgentC.new()
+	g.setup(sim, "goblin", farm)
+	g.home = sim.dens.keys()[0]
+	g.hp = 99
+	g.max_hp = 99
+	g.state = AgentC.ACTING
+	g.purpose = AgentC.RAID
+	g.target = farm
+	g.work_left = 1
+	g.path = []
+	sim.agents.append(g)
+	var before: int = int(sim.buildings[farm].hp)
+	sim.update()
+	if not sim.buildings.has(farm):
+		_fail("goblin razed a building without first damaging it")
+		return
+	if int(sim.buildings[farm].hp) >= before:
+		_fail("goblin did not damage building before razing")
+	var saw_hit := false
+	for e in sim.combat_feedback:
+		if e.tile == farm and e.side == "foe" and int(e.amount) > 0:
+			saw_hit = true
+	if not saw_hit:
+		_fail("building damage produced no combat feedback")
+	for i in 40:
+		if not sim.buildings.has(farm):
+			break
+		sim.update()
+	if sim.buildings.has(farm):
+		_fail("goblin never finished off the building")
+
 func _test_raid_razes_and_recovery() -> void:
 	var sim = _make_sim(109)
 	_raid_only(sim)
@@ -234,7 +352,7 @@ func _test_guards_spawn_and_intercept() -> void:
 	_raid_only(sim)
 	var gh1: Vector2i = sim.keep_pos + Vector2i(1, 1)
 	var gh2: Vector2i = sim.keep_pos + Vector2i(-1, -1)
-	sim.gold = 100
+	sim.gold = 2 * sim.BUILD_COSTS["guardhouse"]
 	sim.build_at("guardhouse", gh1)
 	sim.build_at("guardhouse", gh2)
 	for i in 60:
@@ -449,7 +567,8 @@ func _test_long_run() -> void:
 		sim.keep_pos + Vector2i(1, -1),
 		sim.keep_pos + Vector2i(-1, -1),
 	]
-	sim.gold = 100
+	sim.gold = 2 * sim.BUILD_COSTS["farm"] + sim.BUILD_COSTS["house"] \
+		+ sim.BUILD_COSTS["guardhouse"]
 	sim.build_at("farm", spots[0])
 	sim.build_at("farm", spots[1])
 	sim.build_at("house", spots[2])

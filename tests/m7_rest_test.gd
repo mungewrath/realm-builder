@@ -51,7 +51,7 @@ func _spot(sim, kind: String, taken: Array = []) -> Vector2i:
 	return Vector2i(-1, -1)
 
 func _complete(sim, kind: String, p: Vector2i) -> bool:
-	sim.gold = maxi(sim.gold, 200)
+	sim.gold = maxi(sim.gold, int(sim.BUILD_COSTS.get(kind, 0)))
 	if not sim.build_at(kind, p):
 		_fail("build %s at %s refused" % [kind, p])
 		return false
@@ -80,9 +80,9 @@ func _clear_agents(sim, kind: String) -> void:
 
 func _test_content_rows() -> void:
 	var KingdomC = load("res://scripts/kingdom.gd")
-	if KingdomC.BUILD_COSTS.get("graveyard", -1) != 50:
+	if KingdomC.BUILD_COSTS.get("graveyard", -1) != 250:
 		_fail("graveyard cost wrong")
-	if KingdomC.BUILD_COSTS.get("sewers", -1) != 40:
+	if KingdomC.BUILD_COSTS.get("sewers", -1) != 200:
 		_fail("sewers cost wrong")
 	if KingdomC.BUILDING_SIZES.get("graveyard", Vector2i.ZERO) != Vector2i(2, 2):
 		_fail("graveyard footprint wrong")

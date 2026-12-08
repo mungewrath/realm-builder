@@ -285,6 +285,10 @@ func _test_forest_ripple() -> void:
 func _test_owlbear_chain() -> void:
 	var sim = _make_sim(507, true)
 	_clear_wilds(sim)
+	# The seeded farm can be nearer the owlbear than the staged one.
+	for p in sim.buildings.keys():
+		if p != sim.keep_pos:
+			sim.buildings.erase(p)
 	var bog := _swamp_with_habitat(sim)
 	var forest := _forest_tile(sim)
 	if bog.x < 0 or forest.x < 0:

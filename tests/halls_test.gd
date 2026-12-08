@@ -60,14 +60,23 @@ func _far_grass(sim, min_dist: int) -> Vector2i:
 
 func _test_costs_and_attraction() -> void:
 	var costs := {
-		"blacksmith": 40, "wizard_tower": 60, "ranger_hut": 30,
-		"mead_hall": 45, "herbalist_grove": 35,
+		"guardhouse": 100, "training_hall": 150,
+		"blacksmith": 200, "wizard_tower": 300, "ranger_hut": 150,
+		"mead_hall": 225, "herbalist_grove": 175,
 	}
 	for kind in costs:
 		if int(load("res://scripts/kingdom.gd").BUILD_COSTS.get(kind, -1)) \
 				!= int(costs[kind]):
 			_fail("%s cost wrong" % kind)
+	var sizes := {
+		"guardhouse": Vector2i(1, 1), "training_hall": Vector2i(2, 1),
+	}
+	for kind in sizes:
+		if load("res://scripts/kingdom.gd").BUILDING_SIZES.get(kind, Vector2i.ZERO) \
+				!= sizes[kind]:
+			_fail("%s footprint wrong" % kind)
 	var expects := {
+		"training_hall": ["warrior"],
 		"blacksmith": ["dwarf", "warrior"],
 		"wizard_tower": ["wizard"],
 		"ranger_hut": ["ranger"],
@@ -85,6 +94,13 @@ func _test_costs_and_attraction() -> void:
 		# The hall is the only building, so no other class should appear.
 		if mix.size() != expects[kind].size():
 			_fail("%s attracted an unexpected mix: %s" % [kind, mix])
+	# The guardhouse keeps its guards but no longer draws heroes; the training
+	# hall has taken over the warrior's recruitment.
+	var gh = _make_sim(705)
+	if not _complete(gh, "guardhouse", gh.keep_pos + Vector2i(1, 1)):
+		return
+	if not gh._attraction_mix().is_empty():
+		_fail("guardhouse still attracted a hero: %s" % gh._attraction_mix())
 	# Unfinished halls attract nobody.
 	var sim = _make_sim(709)
 	sim.gold = 500
@@ -104,6 +120,18 @@ func _test_hero_arrival_homes() -> void:
 			found = a
 	if found == null or found.home != hall:
 		_fail("warrior did not adopt the blacksmith as home")
+	# The training hall is a warrior's proper home too.
+	var yard = _make_sim(723)
+	var yard_hall: Vector2i = yard.keep_pos + Vector2i(1, 1)
+	if not _complete(yard, "training_hall", yard_hall):
+		return
+	yard._spawn_hero("warrior")
+	var drilled = null
+	for a in yard.agents:
+		if a.kind == "hero" and a.hero_class == "warrior":
+			drilled = a
+	if drilled == null or drilled.home != yard_hall:
+		_fail("warrior did not adopt the training hall as home")
 	# A class with a list of halls still picks one that actually attracts it.
 	var rogue = _make_sim(727)
 	if not _complete(rogue, "tavern", rogue.keep_pos + Vector2i(1, 1)):

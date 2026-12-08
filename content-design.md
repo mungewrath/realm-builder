@@ -16,7 +16,7 @@ them; the player never commands them directly.
 | id | class | primary incentive | secondary | attracted by | quirk |
 |----|-------|-------------------|-----------|--------------|-------|
 | paladin | Paladin | smite evil (`lair_evil` weight 9) | defend flag (7) | Shrine | refuses tavern bounties that are dishonest; never loots |
-| warrior | Warrior | bounty flag (8) | defend flag (6) | Guardhouse | becomes drunk-buff after long tavern stays |
+| warrior | Warrior | bounty flag (8) | defend flag (6) | Training Hall | becomes drunk-buff after long tavern stays |
 | cleric | Cleric | heal / resurrect (8) | `lair_evil` undead (7) | Shrine | will follow wounded allies automatically |
 | wizard | Wizard | `lair_arcane` (8) | artifact flags (6) | Wizard Tower | hoards scrolls; pays gold to sages instead of buying gear |
 
@@ -63,19 +63,20 @@ Attraction decays with distance, so placement shapes hero movement.
 | id | name | cost | produces | attracts | flags emitted | notes |
 |----|------|------|----------|----------|---------------|-------|
 | castle | Keep | (start) | pop cap +5, tax hub | peasants | defend (wide) | one per map; heroes pray here |
-| farm | Farm | 10g | food +2/tick, tithe 1g (cap 6) | halfling | — | goblins raid these first |
-| house | House | 15g | pop cap +3, tax 1g (cap 15) | peasants | — | from prototype |
-| market | Market | 30g | gold +1/tick per pop, tax 3g (cap 30) | merchant, rogue (shop) | guard_routes | enables hero shopping |
-| tavern | Tavern | 25g | morale, gossip, tax 2g (cap 20) | bard, rogue, halfling, barbarian | bounty (weak) | heroes gossip: reveals map hints |
-| guardhouse | Guardhouse | 30g | guards x2 (no tax: crown service) | warrior, dwarf | defend (radius 6) | patrols clear nearby raider camps |
-| shrine | Shrine | 35g | bless radius (no tax: crown service) | cleric, paladin | smite_evil (weak) | cures curses; undead avoid its aura |
-| blacksmith | Blacksmith | 40g | gear points | dwarf, warrior | upgrade_hero | heroes with gear win more |
-| wizard_tower | Wizard Tower | 60g | mana trickle | wizard | explore (arcane sense) | reveals landmarks slowly |
-| ranger_hut | Ranger Hut | 30g | map edges revealed | ranger, druid | explore, protect | calms aggressive wildlife in radius |
-| mead_hall | Mead Hall | 45g | barbarian morale | barbarian | bounty (strong) | barbarians drink, then fight |
-| herbalist_grove | Herbalist Grove | 35g | healing herbs | druid, cleric | protect | heals without shrine; forest-friendly |
-| graveyard | Graveyard | 50g | corpse storage; +2 plague headroom | necromancer | undead (dangerous) | double-edged: undead risks vs. necromancer power |
-| sewers | Sewers | 40g | plague control | rogue (den) | — | rogues use as hideout; attracts rats |
+| farm | Farm | 30g | food +2/tick, tithe 1g (cap 6) | halfling | — | goblins raid these first |
+| house | House | 45g | pop cap +3, tax 1g (cap 15) | peasants | — | from prototype |
+| market | Market | 150g | gold +1/tick per pop, tax 3g (cap 30) | merchant, rogue (shop) | guard_routes | enables hero shopping |
+| tavern | Tavern | 125g | morale, gossip, tax 2g (cap 20) | bard, rogue, halfling, barbarian | bounty (weak) | heroes gossip: reveals map hints |
+| guardhouse | Guardhouse | 100g | guards x2 (no tax: crown service) | — | defend (radius 6) | patrols clear nearby raider camps |
+| training_hall | Training Hall | 150g | warrior recruitment (no tax: crown service) | warrior | defend (radius 6) | drill yard; splits warriors off from the guardhouse |
+| shrine | Shrine | 175g | bless radius (no tax: crown service) | cleric, paladin | smite_evil (weak) | cures curses; undead avoid its aura |
+| blacksmith | Blacksmith | 200g | gear points | dwarf, warrior | upgrade_hero | heroes with gear win more |
+| wizard_tower | Wizard Tower | 300g | mana trickle | wizard | explore (arcane sense) | reveals landmarks slowly |
+| ranger_hut | Ranger Hut | 150g | map edges revealed | ranger, druid | explore, protect | calms aggressive wildlife in radius |
+| mead_hall | Mead Hall | 225g | barbarian morale | barbarian | bounty (strong) | barbarians drink, then fight |
+| herbalist_grove | Herbalist Grove | 175g | healing herbs | druid, cleric | protect | heals without shrine; forest-friendly |
+| graveyard | Graveyard | 250g | corpse storage; +2 plague headroom | necromancer | undead (dangerous) | double-edged: undead risks vs. necromancer power |
+| sewers | Sewers | 200g | plague control | rogue (den) | — | rogues use as hideout; attracts rats |
 
 ### Flavor blurbs (inspector)
 
@@ -100,7 +101,7 @@ claim radius around dens; claims overlap → tension.
 
 | id | faction | stance | behavior summary |
 |----|---------|--------|------------------|
-| goblinkin | Goblinkin | hostile, raiding | raids farms/markets for food & gold; grows dens when raids succeed |
+| goblinkin | Goblinkin | hostile, raiding | raids farms/markets for food & gold, preferring farms in sight and otherwise the nearest building; grows dens when raids succeed |
 | kobolds | Kobold Tribes | neutral-greedy | steal chickens & shiny trash; trap-setters; feud: gnomes |
 | gnomes | Gnome Enclaves | friendly-ish | tinkerers; trade gadgets; feud: kobolds |
 | bandits | Bandit Companies | hostile, human | ambush caravans, rob heroes; bribable with tribute |
@@ -221,7 +222,8 @@ The player speaks to agents only through buildings, terrain, and flags:
 | Player action | Agent signal |
 |---------------|--------------|
 | Build tavern + post bounty | rogues/barbarians pick up bounty flag |
-| Build guardhouse | warriors receive defend flag on radius |
+| Build training hall | warriors receive defend flag on radius |
+| Build guardhouse | guards patrol and intercept raiders |
 | Market caravan leaves | rogue escort / bandit ambush flags on the road |
 | Drain swamp / clear forest | druid polluter-punish flag fires |
 | Graveyard built | necromancer attraction up; unquiet rises |

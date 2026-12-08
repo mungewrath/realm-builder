@@ -215,7 +215,7 @@ func _test_spider_chain() -> void:
 	for a in sim.agents.duplicate():
 		if a.kind == "goblin":
 			sim.agents.erase(a)
-	# A forest tile within reach of the goblin den, or any forest at all.
+	# A forest tile within reach of the goblin den, or the nearest one at all.
 	var site := Vector2i(-1, -1)
 	var door: Vector2i = sim.den_doorstep(gd, sim.keep_pos)
 	for dy in range(-12, 13):
@@ -227,6 +227,18 @@ func _test_spider_chain() -> void:
 				break
 		if site.x >= 0:
 			break
+	if site.x < 0:
+		var best_d := INF
+		for y in sim.world.SIZE_Y:
+			for x in sim.world.SIZE_X:
+				var q := Vector2i(x, y)
+				if sim.world.get_terrain(q) != sim.world.FOREST \
+						or sim.dens.has(q) or sim.buildings.has(q):
+					continue
+				var d := Vector2(q).distance_squared_to(Vector2(door))
+				if d < best_d:
+					best_d = d
+					site = q
 	if site.x < 0:
 		_fail("no forest tile for the spider nest")
 		return
@@ -519,7 +531,8 @@ func _test_long_run() -> void:
 		sim.keep_pos + Vector2i(1, -1),
 		sim.keep_pos + Vector2i(-1, -1),
 	]
-	sim.gold = 100
+	sim.gold = 2 * sim.BUILD_COSTS["farm"] + sim.BUILD_COSTS["house"] \
+		+ sim.BUILD_COSTS["guardhouse"]
 	sim.build_at("farm", spots[0])
 	sim.build_at("farm", spots[1])
 	sim.build_at("house", spots[2])

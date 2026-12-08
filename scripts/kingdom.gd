@@ -6,9 +6,9 @@ const WorldC = preload("res://scripts/world.gd")
 const LAIR_DENSITY_EXPONENT := 1.5
 const MAP_AREA_SCALE := pow(WorldC.MAP_SCALE, LAIR_DENSITY_EXPONENT)
 
-const FARM_COST := 10
-const HOUSE_COST := 15
-const START_GOLD := 50
+const FARM_COST := 30
+const HOUSE_COST := 45
+const START_GOLD := 500
 const START_POP := 5
 # The population is abstract; only a handful of bodies need to walk the map.
 const PEASANT_AGENT_CAP := 4
@@ -24,8 +24,8 @@ const TAX_RATE_TICKS := 4
 const HOUSE_TAX_CAP := 15
 
 # Buildings that owe the crown taxes: rate per accrual round, purse cap.
-# Shrines and guardhouses are crown service — they earn nothing. Farms pay
-# a tithe on top of feeding the realm; markets earn best.
+# Shrines, guardhouses, and training halls are crown service — they earn
+# nothing. Farms pay a tithe on top of feeding the realm; markets earn best.
 const BUILD_TAX := {
 	"farm": {"rate": 1, "cap": 6},
 	"house": {"rate": 1, "cap": HOUSE_TAX_CAP},
@@ -33,7 +33,8 @@ const BUILD_TAX := {
 	"market": {"rate": 3, "cap": 30},
 }
 
-const GUARDHOUSE_COST := 30
+const GUARDHOUSE_COST := 100
+const TRAINING_HALL_COST := 150
 const GUARDS_PER_GUARDHOUSE := 2
 const GUARD_PATROL_RADIUS := 6
 const GUARD_PATROL_WAIT := 3
@@ -41,13 +42,23 @@ const GUARD_PATROL_WAIT := 3
 # this from the keep, whatever they are chasing. Clearing dens is hero work.
 const GUARD_LEASH := 10
 const DEN_HUNGRY_FOOD := 4
+# Dens do not all start equally provisioned. A varied larder means warbands
+# grow hungry — and march — on different clocks instead of as one host.
+const DEN_START_FOOD_MIN := 4
+const DEN_START_FOOD_MAX := 16
+# Raiders go for the food first: a farm within this range is "in sight" and
+# draws the warband. With no farm in sight they fall on the nearest standing
+# building instead. The Palace is never a raiding target.
+const RAID_FARM_SIGHT := 18
+const RAIDABLE_KINDS := ["farm", "house", "guardhouse", "training_hall",
+	"tavern", "market", "shrine", "blacksmith", "wizard_tower", "ranger_hut",
+	"mead_hall", "herbalist_grove", "graveyard", "sewers"]
 # The wild regrows lairs: spawn-window chance, minimum distance from the
 # keep, and clearance required from any building.
 const DEN_SPAWN_CHANCE := 0.65
 const DEN_WILD_MIN := 12
 const DEN_CIV_CLEARANCE := 8
 
-const GOBLIN_RAZE_TICKS := 6
 const FARM_PLUNDER := 6
 const HOUSE_PLUNDER := 8
 const DEN_MAX_LEVEL := 3
@@ -60,31 +71,32 @@ const GATHER_TICKS := 4
 const DEN_HEAL_TICKS := 6
 const MUSTER_FOOD_COST := 2
 
-const TAVERN_COST := 25
-const MARKET_COST := 30
-const SHRINE_COST := 35
+const TAVERN_COST := 125
+const MARKET_COST := 150
+const SHRINE_COST := 175
 
 # M7.1 — the remaining halls of the realm. Their produce is mostly indirect
 # (gear, mana, morale, herbs, charted land), so it lives in the hall rows
 # below rather than in the tax table.
-const BLACKSMITH_COST := 40
-const WIZARD_TOWER_COST := 60
-const RANGER_HUT_COST := 30
-const MEAD_HALL_COST := 45
-const HERBALIST_GROVE_COST := 35
+const BLACKSMITH_COST := 200
+const WIZARD_TOWER_COST := 300
+const RANGER_HUT_COST := 150
+const MEAD_HALL_COST := 225
+const HERBALIST_GROVE_COST := 175
 
 # M7.3 — the double-edged halls and diplomacy. The graveyard is corpse
 # storage that draws a necromancer but risks unquiet dead; sewers keep fever
 # down but draw rats from the filth. Tribute buys temporary peace.
-const GRAVEYARD_COST := 50
-const SEWERS_COST := 40
+const GRAVEYARD_COST := 250
+const SEWERS_COST := 200
 const TRIBUTE_COST := 25
 const TRIBUTE_TICKS := 200
 
 const BUILDING_SIZES := {
 	"farm": Vector2i(1, 1),
 	"house": Vector2i(1, 1),
-	"guardhouse": Vector2i(2, 1),
+	"guardhouse": Vector2i(1, 1),
+	"training_hall": Vector2i(2, 1),
 	"tavern": Vector2i(2, 1),
 	"market": Vector2i(2, 1),
 	"shrine": Vector2i(2, 1),
@@ -102,6 +114,7 @@ const BUILD_COSTS := {
 	"farm": FARM_COST,
 	"house": HOUSE_COST,
 	"guardhouse": GUARDHOUSE_COST,
+	"training_hall": TRAINING_HALL_COST,
 	"tavern": TAVERN_COST,
 	"market": MARKET_COST,
 	"shrine": SHRINE_COST,
@@ -115,20 +128,21 @@ const BUILD_COSTS := {
 }
 
 const BUILDING_HEALTH := {
-	"castle": 60,
-	"farm": 10,
-	"house": 10,
-	"guardhouse": 16,
-	"tavern": 14,
-	"market": 14,
-	"shrine": 18,
-	"blacksmith": 16,
-	"wizard_tower": 16,
-	"ranger_hut": 14,
-	"mead_hall": 14,
-	"herbalist_grove": 14,
-	"graveyard": 16,
-	"sewers": 12,
+	"castle": 300,
+	"farm": 30,
+	"house": 30,
+	"guardhouse": 80,
+	"training_hall": 80,
+	"tavern": 70,
+	"market": 70,
+	"shrine": 90,
+	"blacksmith": 80,
+	"wizard_tower": 80,
+	"ranger_hut": 70,
+	"mead_hall": 70,
+	"herbalist_grove": 70,
+	"graveyard": 80,
+	"sewers": 60,
 }
 
 # M6.3 — terrain actions. Drained marsh becomes farmland; cleared woods
@@ -158,7 +172,7 @@ const HERO_CLASSES := {
 	},
 	"warrior": {
 		"title": "Warrior",
-		"attracted_by": ["guardhouse", "blacksmith"],
+		"attracted_by": ["training_hall", "blacksmith"],
 		"hp": 11,
 		"weights": {"bounty": 8, "treasure": 4, "smite_evil": 3, "assist": 3,
 			"hunt": 3, "pray": 1, "carouse": 2},
@@ -388,8 +402,8 @@ var keep_trickle_ticks := 60
 # tests (and later tuning) can adjust them without touching constants.
 var dens := {} # tile -> {level, hp, food, gold, intent, intent_left, next_muster}
 var raids_enabled := true
-var den_raid_rest := 120
-var den_muster_ticks := 60
+var den_raid_rest := 80
+var den_muster_ticks := 30
 var guard_retrain_ticks := 600
 var den_intent_weights := {} # optional override; empty = hunger-driven
 var dens_max := 5 * MAP_AREA_SCALE
@@ -1160,18 +1174,6 @@ func _keep_trickle_tick() -> void:
 	if tick % int(keep_trickle_ticks) == 0:
 		gold += keep_trickle
 
-func warn_threat(threat: Vector2i, radius: float) -> int:
-	# Called by M3 raiders; peasants nearby run home. Stub for now.
-	var fled := 0
-	for a in agents:
-		if a.kind == "peasant" and a.state != AgentC.FLEEING \
-				and Vector2(a.tile()).distance_to(Vector2(threat)) <= radius:
-			a.flee_to(keep_pos)
-			fled += 1
-	if fled > 0:
-		last_event = "Peasants flee the danger!"
-	return fled
-
 func deliver(a) -> void:
 	match a.kind:
 		"peasant":
@@ -1489,11 +1491,9 @@ func _undead_tick() -> void:
 		if victim != null:
 			a.chase(victim)
 			continue
-		var farm := _nearest_complete("farm", a.tile())
-		if farm.x < 0:
-			farm = _nearest_complete("house", a.tile())
-		if farm.x >= 0:
-			a.assign(farm, AgentC.RAID)
+		var target := _nearest_raid_target(a.tile(), [], a.home)
+		if target.x >= 0:
+			a.assign(target, AgentC.RAID)
 			continue
 		a.assign(_wilds_spot(a.home, 4, a.tile()), AgentC.WANDER)
 		a.behavior_left = 20
@@ -1543,10 +1543,10 @@ func undead_raid(u) -> void:
 				food_delivered -= spoiled
 				food_spoiled += spoiled
 				last_event = "Unquiet dead spoil provisions in the fields!"
-			"house":
+			_:
 				var lost: int = mini(2, gold)
 				gold -= lost
-				last_event = "Unquiet dead claw at a house in the night!"
+				last_event = "Unquiet dead claw at a building in the night!"
 
 func undead_assault_tick(u) -> void:
 	# The den's damage comes from the combat step's siege accounting; the
@@ -1816,6 +1816,9 @@ func _nearest_free_farm(from: Vector2i) -> Vector2i:
 
 # --- M3: goblins & guards --------------------------------------------------
 
+func _roll_den_food() -> int:
+	return rng.randi_range(DEN_START_FOOD_MIN, DEN_START_FOOD_MAX)
+
 func _spawn_dens() -> void:
 	# Dens squat on mountain edges whose doorstep is actually connected to
 	# the realm — no sealed pockets. Distance is a soft preference rather
@@ -1847,11 +1850,11 @@ func _spawn_dens() -> void:
 			"level": 1,
 			"hp": den_hp,
 			"max_hp": den_hp,
-			"food": 8,
+			"food": _roll_den_food(),
 			"gold": 0,
 			"intent": "lurk",
 			"intent_left": 30 + rng.randi_range(0, 40),
-			"next_muster": den_muster_ticks,
+			"next_muster": _den_muster_wait(),
 		}
 	# The wilds do not refill instantly after a clearing.
 	den_respawn_rest_left = den_respawn_rest
@@ -1933,11 +1936,11 @@ func _try_spawn_den() -> bool:
 		"level": 1,
 		"hp": den_hp,
 		"max_hp": den_hp,
-		"food": 8,
+		"food": _roll_den_food(),
 		"gold": 0,
 		"intent": "lurk",
 		"intent_left": 30 + rng.randi_range(0, 40),
-		"next_muster": den_muster_ticks,
+		"next_muster": _den_muster_wait(),
 	}
 	dens_spawned += 1
 	den_respawn_rest_left = den_respawn_rest + rng.randi_range(0, 180)
@@ -2014,14 +2017,18 @@ func _den_mood_weights(den: Dictionary) -> Dictionary:
 		"lurk": 25,
 		"prowl": 20,
 		"forage": 25 if hungry else 15,
-		"raid": 4 if hungry else 1,
+		"raid": 30 if hungry else 15,
 	}
+
+func _den_muster_wait() -> int:
+	# Dens do not muster in lockstep: each wait is 1-2x the base interval.
+	return den_muster_ticks + rng.randi_range(0, den_muster_ticks)
 
 func _den_muster(p: Vector2i, den: Dictionary, pop: int) -> void:
 	den.next_muster = int(den.next_muster) - 1
 	if int(den.next_muster) > 0:
 		return
-	den.next_muster = den_muster_ticks
+	den.next_muster = _den_muster_wait()
 	if pop >= 2 + int(den.level):
 		return
 	if pop == 0:
@@ -2102,7 +2109,6 @@ func _launch_raid(den_pos: Vector2i, idle: Array) -> void:
 	den.intent_left = den_raid_rest
 	raids_launched += 1
 	last_event = "A goblin warband marches out of the wild!"
-	warn_threat(target, 10.0)
 
 func _goblin_tick(idle_goblins: Array, mustering: Dictionary) -> void:
 	# Personal behavior layer: every idle goblin runs weighted-random states
@@ -2139,13 +2145,11 @@ func _goblin_behave(g, roll: String) -> void:
 			g.assign(_wilds_spot(g.home, 8, g.tile()), AgentC.WANDER)
 			g.behavior_left = 15 + rng.randi_range(0, 20)
 		"prowl":
-			var farm := _nearest_complete("farm", g.tile())
-			if farm.x < 0:
-				farm = _nearest_complete("house", g.tile())
-			if farm.x < 0:
+			var target := _nearest_raid_target(g.tile())
+			if target.x < 0:
 				_goblin_behave(g, "wander")
 				return
-			var spot := _toward_spot(g.tile(), farm)
+			var spot := _toward_spot(g.tile(), target)
 			g.assign(spot, AgentC.PROWL)
 			g.behavior_left = 20 + rng.randi_range(0, 20)
 		"forage":
@@ -2201,38 +2205,61 @@ func _nearest_complete(kind: String, from: Vector2i) -> Vector2i:
 			best = p
 	return best
 
-func _nearest_raid_target(from: Vector2i) -> Vector2i:
-	for kind in ["farm", "house"]:
-		var best := Vector2i(-1, -1)
-		var best_d := INF
-		for p in buildings:
-			var b: Dictionary = buildings[p]
-			if b.kind != kind or not b.complete:
-				continue
-			var d := Vector2(p).distance_squared_to(Vector2(from))
-			if d < best_d:
-				best_d = d
-				best = p
-		if best.x >= 0:
-			return best
-	return Vector2i(-1, -1)
+func _nearest_raid_target(from: Vector2i, kinds: Array = [],
+		exclude := Vector2i(-1, -1)) -> Vector2i:
+	# Farms are the raiders' first love: if one is in sight they march on it,
+	# even when a house lies closer. With no farm in sight they hit whatever
+	# building is nearest instead.
+	if kinds.is_empty():
+		kinds = RAIDABLE_KINDS
+	var farm := _nearest_raidable(from, ["farm"], exclude)
+	if farm.x >= 0:
+		var sight_sq := RAID_FARM_SIGHT * RAID_FARM_SIGHT
+		if Vector2(farm).distance_squared_to(Vector2(from)) <= sight_sq:
+			return farm
+	var target := _nearest_raidable(from, kinds, exclude)
+	if target.x >= 0:
+		return target
+	return farm
 
-func raid_strike(p: Vector2i, goblin) -> void:
-	# The warband puts a building to the torch and pockets what it can carry.
-	# Sites still under construction are left alone — nothing to loot there.
-	var loot := 0
-	if buildings.has(p) and buildings[p].complete:
+func _nearest_raidable(from: Vector2i, kinds: Array,
+		exclude := Vector2i(-1, -1)) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for p in buildings:
 		var b: Dictionary = buildings[p]
-		match b.kind:
-			"farm":
-				loot = FARM_PLUNDER
-				goblin.loot_kind = "food"
-			"house", "guardhouse":
-				loot = mini(gold, HOUSE_PLUNDER)
-				gold -= loot
-				goblin.loot_kind = "gold"
-		_raze_building(p)
+		if p == exclude or not b.complete or not kinds.has(b.kind):
+			continue
+		var d := Vector2(p).distance_squared_to(Vector2(from))
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+func raid_strike(p: Vector2i, goblin) -> bool:
+	# A warband hammers at the structure it reached. Only the blow that drops
+	# it to ruin razes the building and pockets the loot. Sites still under
+	# construction are left alone — there is nothing to loot there.
+	if not buildings.has(p) or not buildings[p].complete:
+		return true
+	var b: Dictionary = buildings[p]
+	var damage: int = maxi(1, monster_melee_damage(goblin))
+	b.hp = maxi(0, int(b.get("hp", building_max_hp(b.kind))) - damage)
+	_combat_feedback(p, "hit", damage, "foe")
+	if int(b.hp) > 0:
+		return false
+	var loot := 0
+	match b.kind:
+		"farm":
+			loot = FARM_PLUNDER
+			goblin.loot_kind = "food"
+		"house", "guardhouse":
+			loot = mini(gold, HOUSE_PLUNDER)
+			gold -= loot
+			goblin.loot_kind = "gold"
+	_raze_building(p)
 	goblin.carrying = loot
+	return true
 
 func _remove_building(p: Vector2i) -> Dictionary:
 	if not buildings.has(p):
@@ -3430,7 +3457,7 @@ func _attraction_mix() -> Dictionary:
 
 func _spawn_hero(cls: String) -> void:
 	# Heroes arrive where their kind belongs: a rogue steps out of the
-	# tavern, a warrior signs on at the guardhouse, a paladin at the
+	# tavern, a warrior signs on at the training hall, a paladin at the
 	# shrine. The attraction roll guarantees the hall exists by now.
 	var hall := _pick_hall(cls)
 	var a = AgentC.new()
@@ -4458,6 +4485,13 @@ func _combat_step() -> void:
 			den.hp -= besiegers
 			if den.hp <= 0:
 				_clear_den(p)
+	# A goblin that has reached a building attacks it here, after the exchange
+	# above: an engaged raider fights the defenders instead of the walls.
+	for foe in hostiles:
+		if foe.kind != "goblin" or foe.purpose != AgentC.RAID \
+				or foe.state != AgentC.ACTING or foe.fighting or foe.hp <= 0:
+			continue
+		raid_strike(foe.target, foe)
 
 func _clear_den(p: Vector2i) -> void:
 	var den: Dictionary = dens[p]

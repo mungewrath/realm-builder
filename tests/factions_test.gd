@@ -386,7 +386,8 @@ func _test_long_run() -> void:
 	sim.heroes_enabled = false
 	for p in sim.dens:
 		sim.dens[p].hp = 999
-	sim.gold = 100
+	sim.gold = sim.BUILD_COSTS["farm"] + sim.BUILD_COSTS["house"] \
+		+ sim.BUILD_COSTS["guardhouse"]
 	sim.build_at("farm", sim.keep_pos + Vector2i(1, 1))
 	sim.build_at("house", sim.keep_pos + Vector2i(-1, 1))
 	sim.build_at("guardhouse", sim.keep_pos + Vector2i(1, -1))

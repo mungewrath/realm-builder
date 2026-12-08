@@ -69,7 +69,7 @@ func _heroes(sim) -> Array:
 	return out
 
 func _build(sim, kind: String, spot: Vector2i) -> bool:
-	sim.gold = maxi(sim.gold, 200)
+	sim.gold = maxi(sim.gold, int(sim.BUILD_COSTS.get(kind, 0)))
 	if not sim.build_at(kind, spot):
 		_fail("build %s at %s refused" % [kind, spot])
 		return false
@@ -178,7 +178,7 @@ func _test_incentive_snapshot() -> void:
 	var s: Dictionary = sim.hero_goal_scores(rogue)
 	# A loot pile is risk-free coin and scores a good deal higher than a
 	# bounty of similar size: the rogue goes for the pile, not the flag.
-	var expect := {"bounty": 12, "treasure": 20, "smite": 2, "patrol": 1}
+	var expect := {"bounty": 13, "treasure": 20, "smite": 2, "patrol": 1}
 	if s.size() != expect.size():
 		_fail("rogue score keys wrong: %s" % s)
 	for k in expect:
@@ -192,7 +192,7 @@ func _test_incentive_snapshot() -> void:
 	if paladin == null:
 		return
 	s = sim.hero_goal_scores(paladin)
-	expect = {"bounty": 5, "smite": 10, "assist": 4, "patrol": 1}
+	expect = {"bounty": 6, "smite": 10, "assist": 4, "patrol": 1}
 	if s.size() != expect.size():
 		_fail("paladin score keys wrong: %s" % s)
 	for k in expect:
@@ -206,7 +206,7 @@ func _test_incentive_snapshot() -> void:
 	if warrior == null:
 		return
 	s = sim.hero_goal_scores(warrior)
-	expect = {"bounty": 10, "treasure": 10, "smite": 4, "assist": 3, "patrol": 1}
+	expect = {"bounty": 11, "treasure": 10, "smite": 4, "assist": 3, "patrol": 1}
 	if s.size() != expect.size():
 		_fail("warrior score keys wrong: %s" % s)
 	for k in expect:
@@ -289,6 +289,9 @@ func _test_hero_combat_and_levels() -> void:
 	g.hp = 8
 	g.max_hp = 8
 	sim.agents.append(g)
+	# Keep the den standing until the melee is resolved, so clearing it cannot
+	# silently remove this goblin before the hero earns the kill.
+	sim.dens[den].hp = 9999
 	var gobs := 0
 	for i in 300:
 		sim.update()
@@ -306,6 +309,7 @@ func _test_hero_combat_and_levels() -> void:
 	if h.hp >= h.max_hp:
 		_fail("warrior took no damage in the melee")
 	# With the goblin down, the warrior presses on to the den itself.
+	sim.dens[den].hp = 1
 	var den_gone := false
 	for i in 400:
 		sim.update()
@@ -866,7 +870,8 @@ func _test_long_run() -> void:
 		sim.keep_pos + Vector2i(2, 2),
 		sim.keep_pos + Vector2i(-1, -1),
 	]
-	sim.gold = 400
+	sim.gold = sim.BUILD_COSTS["tavern"] + sim.BUILD_COSTS["market"] \
+		+ sim.BUILD_COSTS["shrine"] + sim.BUILD_COSTS["guardhouse"]
 	sim.build_at("tavern", spots[0])
 	sim.build_at("market", spots[1])
 	sim.build_at("shrine", spots[2])

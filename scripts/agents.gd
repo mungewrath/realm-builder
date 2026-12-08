@@ -229,7 +229,7 @@ func _arrived() -> void:
 					work_left = 1
 				RAID:
 					state = ACTING
-					work_left = kingdom.GOBLIN_RAZE_TICKS
+					work_left = 1
 				INTERCEPT, ASSAULT:
 					state = ACTING
 					work_left = 1
@@ -353,11 +353,16 @@ func _finish_work() -> void:
 				state = RETURNING
 				purpose = ""
 				path = kingdom.find_path(tile(), home)
-			else:
-				kingdom.raid_strike(target, self)
+			elif not kingdom.buildings.has(target) \
+					or not kingdom.buildings[target].complete:
+				# The work is done (or the site was abandoned); head home.
 				state = RETURNING
 				path = kingdom.find_path(tile(),
 					kingdom.den_doorstep(home, tile()))
+			else:
+				# Damage lands in the combat step, where hit feedback rides
+				# the same frame. Keep hammering until the structure falls.
+				work_left = 1
 		FORAGE:
 			# Goblins haul grubs by the armful; wild creatures graze light.
 			carrying = kingdom.FORAGE_CARRY if kind != "creature" \

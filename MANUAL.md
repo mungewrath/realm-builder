@@ -36,7 +36,7 @@ Realm Builder is an indirect kingdom sim. You do not command heroes or choose th
 
 **Taxes** accrue in farms, houses, taverns, and markets. The tax collector visits taxed buildings on a round and carries the proceeds back to the Palace. Uncollected tax waits in the building's purse, so long rounds and unsafe roads matter. Bandits like to ambush laden collectors.
 
-**Farms** define the realm's provisions capacity. Peasants work fields and deliver food to the Palace. A farm with no free farmer, or a cursed field, produces less. **Houses** raise the population ceiling and pay tax.
+**Farms** define the realm's provisions capacity. Peasants work fields and deliver food to the Palace. A farm with no free farmer, or a cursed field, produces less. Peasants keep working when a raid is sighted; they only break off when danger actually reaches them. **Houses** raise the population ceiling and pay tax.
 
 **Population growth** needs three things: room under the housing cap, enough farm capacity, and a steady flow of delivered provisions. If the population outgrows its food, people begin to leave slowly rather than the realm collapsing all at once. Population never falls below one.
 
@@ -73,7 +73,9 @@ Fog is a real rule, not just a visual filter:
 
 **House** — raises the population cap, pays tax, and is the source of the realm's people.
 
-**Guardhouse** — trains guards and attracts warriors. Guards patrol near the Palace, intercept raiders, and defend the realm. They do not march off to siege distant lairs; that is hero work.
+**Guardhouse** — trains guards. Guards patrol near the Palace, intercept raiders, and defend the realm. They do not march off to siege distant lairs; that is hero work.
+
+**Training Hall** — a drill yard that attracts warriors. It recruits no guards itself, but it is where the realm's warrior heroes gather and make their home.
 
 **Tavern** — pays tax, attracts rogues, and is a place heroes rest and recover. Rogues especially like its rumours and easy company.
 
@@ -112,7 +114,7 @@ You influence heroes through:
 ### Hero Classes
 
 - **Rogue** — attracted by taverns and sewers. A gambler and treasure-chaser who loves bounties, hunts, and carouses.
-- **Warrior** — attracted by guardhouses and blacksmiths. Reliable fighter, likes bounties, and will lend a hand at a worksite.
+- **Warrior** — attracted by training halls and blacksmiths. Reliable fighter, likes bounties, and will lend a hand at a worksite.
 - **Paladin** — attracted by shrines. Drawn to smiting evil, prays at shrines, and is a strong front-line defender.
 - **Druid** — attracted by herbalist groves. Protects wild lairs, dislikes pollution, and may leave a realm that defiles too much land.
 - **Dwarf Craftsman** — attracted by blacksmiths. Favours assisting the realm and defending it; a steady, practical hero.
@@ -155,7 +157,7 @@ Combat is adjacency-based and resolved as attrition. Guards, heroes, and hostile
 
 When fighting breaks out, health bars appear over the combatants and lairs under siege. Floating hit and miss marks show each side's blows, and the inspector shows the exact health of any selected fighter or structure.
 
-**Goblins** live in dens near the wild borders. Hungry dens send warbands at farms and houses. Successful raids make a den bolder and larger. Guards intercept near the realm; heroes are the ones who march out and siege the den itself.
+**Goblins** live in dens near the wild borders. Hungry dens send warbands out to raid. Each den starts with a different larder, so its warbands grow hungry and march on their own schedule rather than as one host. Their musters are staggered too: a den begins with its own delay and the wait between musters varies. They prefer farms, and will pass by a nearer house to reach one in sight; if no farm is in sight, they fall on the nearest standing building instead. Reaching a building is not the end of it: the warband hammers at its structure, and guards or heroes who arrive in time can drive the raiders off before it collapses. Successful raids make a den bolder and larger. Guards intercept near the realm; heroes are the ones who march out and siege the den itself.
 
 **Bandits** camp near the roads. They muster riders, shadow laden collectors and heroes, and steal what they can carry. A killed bandit may spill the takings onto the road as loot. Tribute can buy a camp's silence.
 
@@ -163,7 +165,7 @@ When fighting breaks out, health bars appear over the combatants and lairs under
 
 **Rats** come up from sewers and spoil provisions. They are weak individually but can wear down the larder.
 
-**Hostile undead** rise from graveyards that are not warded. They hunt the living, spoil farms, and break into houses. Guards and heroes can put them down.
+**Hostile undead** rise from graveyards that are not warded. They hunt the living and spoil farms, preferring the fields over other buildings when they can find them. Guards and heroes can put them down.
 
 **Wild creatures** are part of the ecology. Some are prey, some are predators, and some are dangerous only when their territory or food is threatened. You can post a bounty on a wild lair if you want heroes to clear it out.
 

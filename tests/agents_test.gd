@@ -1,7 +1,7 @@
 extends SceneTree
 
 # M2 agent tests: construction completion accounting, tax rounds,
-# delivery sums, long-run deadlock check, flee stub.
+# delivery sums, long-run deadlock check.
 
 var failed := false
 
@@ -14,7 +14,6 @@ func _initialize() -> void:
 	_test_pop_growth()
 	_test_shortage_churn()
 	_test_long_run()
-	_test_flee()
 	print("RESULT: %s" % ["PASS" if not failed else "FAIL"])
 	quit(1 if failed else 0)
 
@@ -35,7 +34,7 @@ func _make_sim(seed_value: int):
 	sim.keep_trickle = 0 # exact gold accounting; trickle has its own check
 	# These tests assert exact economy accounting; goblin raids (M3) would
 	# raze buildings mid-test. Raid dynamics get their own suite. Heroes
-	# (M4) get one too — warriors from the guardhouse would muddy counts.
+	# (M4) get one too — warriors from the training hall would muddy counts.
 	sim.raids_enabled = false
 	sim.heroes_enabled = false
 	return sim
@@ -252,6 +251,7 @@ func _test_long_run() -> void:
 		sim.keep_pos + Vector2i(1, -1),
 		sim.keep_pos + Vector2i(-1, -1),
 	]
+	sim.gold = 2 * sim.BUILD_COSTS["farm"] + 2 * sim.BUILD_COSTS["house"]
 	sim.build_at("farm", spots[0])
 	sim.build_at("farm", spots[1])
 	sim.build_at("house", spots[2])
@@ -288,44 +288,3 @@ func _test_long_run() -> void:
 	for p in sim.buildings:
 		if not sim.buildings[p].complete:
 			_fail("stuck construction site at %s" % p)
-
-func _test_flee() -> void:
-	var sim = _make_sim(23)
-	var farm: Vector2i = sim.keep_pos + Vector2i(1, 1)
-	sim.build_at("farm", farm)
-	for i in 60:
-		sim.update()
-		if sim.buildings[farm].complete:
-			break
-	if not sim.buildings[farm].complete:
-		_fail("farm never completed in flee test")
-		return
-	for i in 20:
-		sim.update()
-		if sim.deliveries > 0:
-			break
-	var fled: int = sim.warn_threat(farm, 12.0)
-	if fled < 1:
-		_fail("no peasants fled")
-	var fled_agents := []
-	for a in sim.agents:
-		if a.kind == "peasant" and a.state == "fleeing":
-			fled_agents.append(a)
-	if fled_agents.is_empty():
-		_fail("no agent in fleeing state")
-	for i in 100:
-		sim.update()
-		var all_home := true
-		for a in fled_agents:
-			if a.state != "idle" or a.tile() != sim.keep_pos:
-				all_home = false
-		if all_home:
-			break
-	for a in fled_agents:
-		if a.state != "idle" or a.tile() != sim.keep_pos:
-			_fail("fleeing peasant never made it home")
-	var before: int = sim.food_delivered
-	for i in 60:
-		sim.update()
-	if sim.food_delivered <= before:
-		_fail("economy did not resume after flee")

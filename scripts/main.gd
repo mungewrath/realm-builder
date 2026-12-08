@@ -64,6 +64,7 @@ var manual_text: RichTextLabel
 @onready var farm_button: Button = %FarmButton
 @onready var house_button: Button = %HouseButton
 @onready var guard_button: Button = %GuardButton
+@onready var training_button: Button = %TrainingButton
 @onready var tavern_button: Button = %TavernButton
 @onready var market_button: Button = %MarketButton
 @onready var shrine_button: Button = %ShrineButton
@@ -87,6 +88,7 @@ func _ready() -> void:
 	farm_button.pressed.connect(_on_farm_pressed)
 	house_button.pressed.connect(_on_house_pressed)
 	guard_button.pressed.connect(_on_guard_pressed)
+	training_button.pressed.connect(_on_training_pressed)
 	tavern_button.pressed.connect(_on_tavern_pressed)
 	market_button.pressed.connect(_on_market_pressed)
 	shrine_button.pressed.connect(_on_shrine_pressed)
@@ -125,6 +127,9 @@ func _on_house_pressed() -> void:
 
 func _on_guard_pressed() -> void:
 	_toggle_build("guardhouse")
+
+func _on_training_pressed() -> void:
+	_toggle_build("training_hall")
 
 func _on_tavern_pressed() -> void:
 	_toggle_build("tavern")
@@ -242,6 +247,7 @@ func _refresh() -> void:
 	farm_button.set_pressed_no_signal(build_mode == "farm")
 	house_button.set_pressed_no_signal(build_mode == "house")
 	guard_button.set_pressed_no_signal(build_mode == "guardhouse")
+	training_button.set_pressed_no_signal(build_mode == "training_hall")
 	tavern_button.set_pressed_no_signal(build_mode == "tavern")
 	market_button.set_pressed_no_signal(build_mode == "market")
 	shrine_button.set_pressed_no_signal(build_mode == "shrine")
@@ -253,6 +259,7 @@ func _refresh() -> void:
 	graveyard_button.set_pressed_no_signal(build_mode == "graveyard")
 	sewers_button.set_pressed_no_signal(build_mode == "sewers")
 	var kinds := {"farm": farm_button, "house": house_button, "guardhouse": guard_button,
+		"training_hall": training_button,
 		"tavern": tavern_button, "market": market_button, "shrine": shrine_button,
 		"blacksmith": blacksmith_button, "wizard_tower": wizard_button,
 		"ranger_hut": ranger_button, "mead_hall": mead_button,

@@ -36,7 +36,7 @@ func _make_sim(seed_value: int):
 
 func _test_building_text() -> void:
 	var D = load("res://scripts/descriptions.gd")
-	for kind in ["castle", "farm", "house", "guardhouse"]:
+	for kind in ["castle", "farm", "house", "guardhouse", "training_hall"]:
 		if D.building_title(kind) == "":
 			_fail("missing title for " + kind)
 		if D.building_blurb(kind) == "":
