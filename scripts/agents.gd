@@ -89,6 +89,12 @@ var loot_kind := ""
 # Hero layer (M4): class row id, scored goal, and the usual leveling kit.
 var hero_class := ""
 var goal := ""
+# The place the current goal is pinned to, so a hero can pick the same
+# venture back up after a fight instead of re-rolling a new one.
+var goal_target := Vector2i(-1, -1)
+# Set when the current goal's work at its target is finished, so the next
+# idle moment draws a new goal instead of resuming the completed one.
+var goal_done := false
 # Why a hero is walking out, for the roster's recent-history record.
 var leave_reason := ""
 var history_recorded := false

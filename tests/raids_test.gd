@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_test_guards_spawn_and_intercept()
 	_test_combat_interrupts_behavior()
 	_test_guard_leash_and_no_siege()
+	_test_guard_behavior_pacing()
 	_test_guard_respawn()
 	_test_den_respawn()
 	_test_long_run()
@@ -482,6 +483,37 @@ func _test_guard_leash_and_no_siege() -> void:
 		_fail("den vanished without being cleared properly")
 	if sim.buildings_razed > 0:
 		_fail("guards failed to protect buildings: razed=%d" % sim.buildings_razed)
+
+func _test_guard_behavior_pacing() -> void:
+	# Guards take short turns — a patrol round or a spell of lurking — and a
+	# fallen guard is replaced promptly rather than after a long absence.
+	var sim = _make_sim(161)
+	if sim.guard_retrain_ticks > 60:
+		_fail("fallen guards take %d ticks to retrain" % sim.guard_retrain_ticks)
+	var gh: Vector2i = sim.keep_pos + Vector2i(1, 1)
+	sim.build_at("guardhouse", gh)
+	for i in 60:
+		sim.update()
+		if sim.buildings.has(gh) and sim.buildings[gh].complete:
+			break
+	var g = null
+	for a in sim.agents:
+		if a.kind == "guard":
+			g = a
+			break
+	if g == null:
+		_fail("no guard to test behavior pacing")
+		return
+	for i in 50:
+		sim._roll_guard_behavior(g)
+		if g.behavior_left < sim.guard_idle_min \
+				or g.behavior_left > sim.guard_idle_max:
+			_fail("guard behavior window out of range: %d" \
+				% g.behavior_left)
+			return
+	if sim.guard_idle_min > 5 or sim.guard_idle_max < 10:
+		_fail("guard windows drifted: %d..%d" \
+			% [sim.guard_idle_min, sim.guard_idle_max])
 
 func _test_guard_respawn() -> void:
 	var sim = _make_sim(163)

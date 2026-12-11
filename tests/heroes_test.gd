@@ -13,8 +13,13 @@ func _initialize() -> void:
 	_test_incentive_snapshot()
 	_test_shop_and_rest_loop()
 	_test_hero_combat_and_levels()
+	_test_level_up_increments_hp()
 	_test_hero_aggro()
+	_test_flee_does_not_stick()
 	_test_bounty_flow()
+	_test_goal_persistence()
+	_test_hero_idle_pause()
+	_test_explore_continuation()
 	_test_explore_bounty_flow()
 	_test_death_drops_loot()
 	_test_loot_pickup()
@@ -351,6 +356,27 @@ func _reachable_spot(sim, origin: Vector2i, dist: int) -> Vector2i:
 			return p
 	return Vector2i(-9999, -9999)
 
+func _test_level_up_increments_hp() -> void:
+	# A level raises both the ceiling and the hero's current health by the
+	# same modest step. It is not a full heal: old wounds remain.
+	var sim = _make_sim(291)
+	sim.raids_enabled = false
+	var h = _spawn_at(sim, "warrior", sim.keep_pos + Vector2i(-1, -1))
+	if h == null:
+		return
+	h.level = 1
+	h.xp = 0
+	h.max_hp = 10
+	h.hp = 7
+	sim._hero_gain_xp(h, 16) # exactly the first-level threshold
+	if h.level != 2:
+		_fail("hero did not reach level 2: level %d xp %d" % [h.level, h.xp])
+		return
+	if h.max_hp != 12:
+		_fail("level-up max hp wrong: %d" % h.max_hp)
+	if h.hp != 9:
+		_fail("level-up did not add incrementally: hp %d/12" % h.hp)
+
 func _test_hero_aggro() -> void:
 	var sim = _make_sim(241)
 	sim.raids_enabled = false
@@ -427,6 +453,67 @@ func _test_hero_aggro() -> void:
 		_fail("fleeing hero turned to fight")
 	sim.agents.erase(g2)
 
+func _test_flee_does_not_stick() -> void:
+	# A hero breaks off when badly hurt. A level-up adds health but does
+	# not erase the wound, so the retreat continues; if a retreating hero is
+	# ever restored to full health, the retreat ends rather than showing a
+	# healthy hero licking wounds.
+	var sim = _make_sim(287)
+	sim.raids_enabled = false
+	var h = _spawn_at(sim, "warrior", sim.keep_pos + Vector2i(-1, -1))
+	if h == null:
+		return
+	h.max_hp = 10
+	h.hp = 10
+	h.hurt(8)
+	if h.state != "fleeing":
+		_fail("wounded warrior did not fall back: hp %d/%d" \
+			% [h.hp, h.max_hp])
+		return
+	sim._hero_gain_xp(h, 50)
+	if h.max_hp != 12 or h.hp != 4:
+		_fail("level-up healed past the increment: hp %d/%d" \
+			% [h.hp, h.max_hp])
+	if h.state != "fleeing":
+		_fail("a wounded hero stopped retreating just because they leveled")
+	var Desc = load("res://scripts/descriptions.gd")
+	if not Desc.agent_activity(h).contains("lick"):
+		_fail("wounded retreat was not described as licking wounds")
+	# If a retreating hero is somehow restored to full health, the retreat
+	# ends rather than showing a healthy hero licking wounds.
+	h.hp = h.max_hp
+	sim._hero_gain_xp(h, 40)
+	if h.hp != h.max_hp:
+		_fail("level-up did not leave the full-health hero topped up: %d/%d" \
+			% [h.hp, h.max_hp])
+	if h.state == "fleeing":
+		_fail("full-health hero kept falling back to lick wounds")
+	if Desc.agent_activity(h).contains("lick"):
+		_fail("full-health hero still described as licking wounds")
+	# A spent or badly hurt hero turns in rather than resuming a venture.
+	var sim2 = _make_sim(289)
+	sim2.raids_enabled = false
+	var w = _spawn_at(sim2, "warrior", sim2.keep_pos + Vector2i(-1, -1))
+	if w == null:
+		return
+	var pile: Vector2i = _reachable_spot(sim2, w.tile(), 3)
+	if pile.x < 0:
+		_fail("no reachable tile for the resume test")
+		return
+	sim2.loot_piles[pile] = 10
+	w.goal = "treasure"
+	w.goal_target = pile
+	w.state = "idle"
+	w.purpose = ""
+	w.path = []
+	w.fatigue = sim2.HERO_FATIGUE_MAX
+	if sim2._hero_resume(w):
+		_fail("spent hero resumed a venture instead of resting")
+	w.fatigue = 0
+	w.hp = w.max_hp
+	if not sim2._hero_resume(w):
+		_fail("rested hero could not resume a valid venture")
+
 func _test_bounty_flow() -> void:
 	var sim = _make_sim(239)
 	sim.raids_enabled = false
@@ -467,6 +554,127 @@ func _test_bounty_flow() -> void:
 	claimed = true
 	if not claimed:
 		_fail("unreachable")
+
+func _test_goal_persistence() -> void:
+	# A hero who set out on a venture keeps it: an interruption does not
+	# erase the goal, and only a removed/completed target sends them back
+	# to the drawing board.
+	var sim = _make_sim(283)
+	sim.raids_enabled = false
+	_only_den(sim)
+	var den: Vector2i = sim.dens.keys()[0]
+	sim.gold = 100
+	if not sim.post_bounty(den):
+		_fail("bounty post refused")
+		return
+	var h = _spawn_at(sim, "warrior", sim.keep_pos + Vector2i(-1, -1))
+	if h == null:
+		return
+	var set_out := false
+	for i in 60:
+		sim._hero_decide(h)
+		if h.goal == "bounty" and h.purpose == "assault":
+			set_out = true
+			break
+	if not set_out:
+		_fail("warrior never set out on the bounty")
+		return
+	var pinned: Vector2i = h.goal_target
+	# A visible foe pulls the hero into a chase, but the venture survives.
+	var near: Vector2i = _reachable_spot(sim, h.tile(), 4)
+	if near.x >= 0:
+		var g = _spawn_foe(sim, near)
+		h.state = "idle"
+		h.purpose = ""
+		h.target_agent = null
+		h.fighting = false
+		h.path = []
+		h.decision_left = 0
+		sim.update()
+		if h.goal != "bounty":
+			_fail("a chase made the hero forget the bounty: %s" % h.goal)
+		sim.agents.erase(g)
+	# Freed from the fight (or never interrupted), the same venture resumes.
+	h.state = "idle"
+	h.purpose = ""
+	h.target_agent = null
+	h.fighting = false
+	h.path = []
+	h.decision_left = 0
+	sim.update()
+	if h.goal != "bounty" or h.purpose != "assault" or h.goal_target != pinned:
+		_fail("hero did not resume the bounty: goal=%s purpose=%s target=%s" \
+			% [h.goal, h.purpose, h.goal_target])
+	# Removing the flag invalidates the venture, so a new goal is drawn.
+	sim.bounties.erase(den)
+	h.state = "idle"
+	h.purpose = ""
+	h.target_agent = null
+	h.fighting = false
+	h.path = []
+	h.decision_left = 0
+	sim.update()
+	if h.goal == "bounty":
+		_fail("hero kept chasing a removed bounty")
+
+func _test_hero_idle_pause() -> void:
+	# A finished venture buys a short breath before the next choice: the
+	# hero stands idle for a few ticks instead of chaining goals together.
+	var sim = _make_sim(281)
+	sim.raids_enabled = false
+	var h = _spawn_at(sim, "warrior", sim.keep_pos + Vector2i(-1, -1))
+	if h == null:
+		return
+	h.goal = "hunt"
+	sim._hero_finish(h)
+	if not h.goal_done:
+		_fail("finishing a goal did not mark it done")
+	if h.decision_left < sim.hero_idle_min \
+			or h.decision_left > sim.hero_idle_max:
+		_fail("hero paused %d ticks after a goal" % h.decision_left)
+		return
+	var pause: int = h.decision_left
+	h.state = "idle"
+	h.purpose = ""
+	h.path = []
+	sim.update()
+	if h.decision_left != pause - 1:
+		_fail("post-goal pause did not tick down: %d -> %d" \
+			% [pause, h.decision_left])
+	if h.goal != "hunt":
+		_fail("hero re-decided before the pause ended")
+	h.decision_left = 9
+	sim._hero_decide(h)
+	if h.decision_left != 0:
+		_fail("starting a new goal kept a stale pause: %d" % h.decision_left)
+
+func _test_explore_continuation() -> void:
+	# A ranger at the frontier presses on into the next patch of wilds
+	# rather than turning home the moment one tile is charted.
+	var sim = _make_sim(283)
+	sim.set_fog_enabled(true)
+	sim.raids_enabled = false
+	sim.hero_explore_continue_chance = 1.0
+	var h = _spawn_at(sim, "ranger", sim.keep_pos)
+	if h == null:
+		return
+	if sim._hero_frontier_target(h).x < 0:
+		_fail("no frontier for the continuation test")
+		return
+	h.goal = "explore"
+	h.goal_done = true
+	h.decision_left = 0
+	h.state = "idle"
+	h.purpose = ""
+	h.path = []
+	sim.update()
+	if h.goal_done:
+		_fail("explore continuation left the goal marked done")
+	if h.goal != "explore" or h.purpose != "explore":
+		_fail("ranger did not continue exploring: goal=%s purpose=%s" \
+			% [h.goal, h.purpose])
+	if h.state != "to_target":
+		_fail("continued exploration did not set out: state=%s" % h.state)
 
 func _test_explore_bounty_flow() -> void:
 	var sim = _make_sim(241)

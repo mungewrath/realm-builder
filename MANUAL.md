@@ -73,7 +73,7 @@ Fog is a real rule, not just a visual filter:
 
 **House** — raises the population cap, pays tax, and is the source of the realm's people.
 
-**Guardhouse** — trains guards. Guards patrol near the Palace, intercept raiders, and defend the realm. They do not march off to siege distant lairs; that is hero work.
+**Guardhouse** — trains guards. Guards take short turns patrolling near the Palace or lurking on watch, intercept raiders, and defend the realm. A fallen guard is retrained before long. They do not march off to siege distant lairs; that is hero work.
 
 **Training Hall** — a drill yard that attracts warriors. It recruits no guards itself, but it is where the realm's warrior heroes gather and make their home.
 
@@ -87,7 +87,7 @@ Fog is a real rule, not just a visual filter:
 
 **Wizard Tower** — attracts wizards, channels mana, and periodically scries the surrounding wilds. Its tower sight helps chart dangerous ground without waiting for a hero to walk there.
 
-**Ranger Hut** — attracts rangers, reveals ground around it, and calms predator pressure near the settled fields. It can be built on forest or marsh, like the grove. Rangers themselves favour exploration, hunting, and protecting the wild.
+**Ranger Hut** — attracts rangers, reveals ground around it, and calms predator pressure near the settled fields. It can be built on forest or marsh, like the grove. Rangers themselves are wanderers first: they spend most of their time exploring, and still hunt and tend the wild when the mood takes them.
 
 **Mead Hall** — brews morale and attracts barbarians. Strong drink and loud boasts make heroes more willing to chase bounty flags.
 
@@ -101,7 +101,7 @@ Fog is a real rule, not just a visual filter:
 
 Heroes arrive because a hall attracts their class. Attraction is periodic and depends on the completed halls you have built. A new hero steps out from an appropriate hall and makes it their home.
 
-Heroes are autonomous. They score the world against their personality and current needs, then choose a goal. A hero may explore, chase a bounty, hunt, loot, shop, rest, carouse, pray, assist with work, or fight something nearby. Their personality weights make some choices much more likely, but they are not puppets.
+Heroes are autonomous. They score the world against their personality and current needs, then choose a goal. A hero may explore, chase a bounty, hunt, loot, shop, rest, carouse, pray, assist with work, or fight something nearby. Their personality weights make some choices much more likely, but they are not puppets. Once a hero sets out on a venture they see it through: a passing fight or a brief errand does not make them forget it. They only choose a new goal once the old one is done, its target is gone, or a pressing need such as exhaustion takes over; a hero who falls back to recover rests before taking up a venture again. After finishing a venture a hero takes a short breather before choosing again rather than chaining errands back to back. Rangers especially like to press on from one patch of wilds to the next, charting a run of frontier before turning to anything else.
 
 You influence heroes through:
 
@@ -119,7 +119,7 @@ You influence heroes through:
 - **Druid** — attracted by herbalist groves. Protects wild lairs, dislikes pollution, and may leave a realm that defiles too much land.
 - **Dwarf Craftsman** — attracted by blacksmiths. Favours assisting the realm and defending it; a steady, practical hero.
 - **Wizard** — attracted by wizard towers. Smites evil and explores; wizards do not buy forged gear.
-- **Ranger** — attracted by ranger huts. Explores, hunts, and protects the wild. The hut's calm keeps predators off nearby farms.
+- **Ranger** — attracted by ranger huts. A roaming scout who favours exploration above all, with hunting and tending the wild as occasional diversions. The hut's calm keeps predators off nearby farms.
 - **Barbarian** — attracted by mead halls. Loves bounties and carousing; mead morale makes bounty flags even more tempting.
 - **Necromancer** — attracted by graveyards. Smites evil in its own way and turns stored corpses into temporary undead servants.
 
@@ -131,7 +131,7 @@ Hero attacks are not guaranteed. A **level-1 hero has about 40% accuracy**; each
 
 When a hero levels up:
 
-- Maximum health increases, and the hero heals to full.
+- Maximum health increases, and the hero gains the same small amount of current health. Old wounds are not erased, so a hurt hero still needs rest or prayer to recover.
 - Accuracy improves, so veteran heroes miss less often.
 - Damage per hit rises only every few levels, so leveling is a steady gain rather than an explosion of power.
 

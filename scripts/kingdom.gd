@@ -215,7 +215,7 @@ const HERO_CLASSES := {
 		"attracted_by": "ranger_hut",
 		"hp": 10,
 		"weights": {"bounty": 2, "treasure": 2, "smite_evil": 3, "assist": 2,
-			"hunt": 6, "pray": 0, "carouse": 1, "protect": 5, "explore": 6},
+			"hunt": 2, "pray": 0, "carouse": 1, "protect": 2, "explore": 16},
 	},
 	"barbarian": {
 		"title": "Barbarian",
@@ -404,7 +404,9 @@ var dens := {} # tile -> {level, hp, food, gold, intent, intent_left, next_muste
 var raids_enabled := true
 var den_raid_rest := 80
 var den_muster_ticks := 30
-var guard_retrain_ticks := 600
+var guard_retrain_ticks := 60
+var guard_idle_min := 5
+var guard_idle_max := 10
 var den_intent_weights := {} # optional override; empty = hunger-driven
 var dens_max := 5 * MAP_AREA_SCALE
 var den_respawn_rest := 220
@@ -656,6 +658,12 @@ var hero_over_cap_warning_gap := 30
 # long — heroes rotate between pastimes and the wilds instead of
 # grinding one warren (or one dice table) until it runs dry.
 var hero_leisure_cooldown := 60
+# A short breath between ventures, so heroes don't bounce from one activity
+# straight into the next without pause.
+var hero_idle_min := 2
+var hero_idle_max := 6
+# After charting a frontier tile, a scout may press on rather than switch.
+var hero_explore_continue_chance := 0.7
 # Aggro: an enemy in this radius pulls a hero off whatever they were doing
 # and into a fight. Foes caught tearing at a building raise the alarm much
 # farther out. Only overriding needs (fleeing, exhaustion, being indoors)
@@ -665,6 +673,9 @@ var hero_alarm_radius := 12
 # Speculative hero searches stop at this depth; real travel routes are not
 # capped, but picking a fight or a frontier never needs a whole-map flood.
 var hero_search_radius := 10
+# Rangers read the land farther out than most, so a charted pocket never
+# strands them without a frontier to roam toward.
+var ranger_search_radius := 40
 var heroes_spawned := 0
 var heroes_fallen := 0
 var heroes_departed := 0
@@ -2384,10 +2395,10 @@ func _roll_guard_behavior(g) -> void:
 	g.behavior = roll
 	match roll:
 		"lurk":
-			g.behavior_left = 20 + rng.randi_range(0, 30)
+			g.behavior_left = rng.randi_range(guard_idle_min, guard_idle_max)
 		_:
 			g.assign(_patrol_spot(g.home), AgentC.PATROL)
-			g.behavior_left = 20 + rng.randi_range(0, 30)
+			g.behavior_left = rng.randi_range(guard_idle_min, guard_idle_max)
 
 func _within_leash(t: Vector2i) -> bool:
 	return Vector2(t).distance_to(Vector2(keep_pos)) <= GUARD_LEASH
@@ -3713,7 +3724,7 @@ func hero_goal_scores(h) -> Dictionary:
 	# Unknown land beats idle strolling: with no venture on the books, a
 	# hero heads for the frontier about half the time (a coin-flip against
 	# patrolling, broken toward exploring on the tie).
-	if _explore_frontier_target(h.tile()).x >= 0:
+	if _hero_frontier_target(h).x >= 0:
 		scores["explore"] = 1 + rng.randi_range(0, 1) \
 			+ int(w.get("explore", 0))
 	# Over the realm's means, and already warned: leaving is now one of the
@@ -3810,20 +3821,25 @@ func _explore_bounty_target(from: Vector2i) -> Vector2i:
 	# the uncharted frontier.
 	return _best_explore_bounty(from)
 
-func _explore_frontier_target(from: Vector2i) -> Vector2i:
-	# Find the nearest uncharted walkable tile within a short walk. A local
-	# flood is enough: heroes need a frontier to wander toward, not a proof
-	# that some far corner is reachable. The depth cap also stops a hero in
-	# a fully charted pocket from flooding the realm every decision.
+func _explore_frontier_target(from: Vector2i, prefer_far := false,
+		depth_cap := -1) -> Vector2i:
+	# Find an uncharted walkable tile within a short walk. A local flood is
+	# enough: heroes need a frontier to wander toward, not a proof that some
+	# far corner is reachable. The depth cap also stops a hero in a fully
+	# charted pocket from flooding the realm every decision. Rangers may ask
+	# for the farthest reachable frontier so each ranging is a real journey.
 	if not fog_enabled:
 		return Vector2i(-1, -1)
 	if uncharted_open.is_empty():
 		return Vector2i(-1, -1)
-	var max_depth := maxi(1, int(hero_search_radius))
+	var max_depth := maxi(1, depth_cap if depth_cap > 0 \
+		else int(hero_search_radius))
 	var prev := {from: from}
 	var depth := {from: 0}
 	var queue: Array = [from]
 	var head := 0
+	var best := Vector2i(-1, -1)
+	var best_depth := -1
 	while head < queue.size():
 		var cur: Vector2i = queue[head]
 		head += 1
@@ -3844,9 +3860,25 @@ func _explore_frontier_target(from: Vector2i) -> Vector2i:
 			prev[n] = cur
 			depth[n] = next_depth
 			if explored[n.y * world.SIZE_X + n.x] == 0:
-				return n
+				if not prefer_far:
+					return n
+				if next_depth > best_depth:
+					best_depth = next_depth
+					best = n
 			queue.append(n)
-	return Vector2i(-1, -1)
+	return best
+
+func _hero_frontier_target(h) -> Vector2i:
+	if h.hero_class == "ranger":
+		var spot := _explore_frontier_target(h.tile(), true,
+			ranger_search_radius)
+		if spot.x >= 0:
+			return spot
+		# Even a wide local read can come up empty in a heavily charted
+		# pocket; a ranger still knows the wilds lie somewhere beyond it.
+		return _explore_frontier_target(h.tile(), false,
+			world.SIZE_X + world.SIZE_Y)
+	return _explore_frontier_target(h.tile())
 
 func _explore_target(from: Vector2i) -> Vector2i:
 	# Back-compat: a posted flag still outranks the frontier for callers that
@@ -3933,7 +3965,8 @@ func _hero_aggro_tick() -> void:
 		if foe == null:
 			continue
 		a.chase(foe)
-		a.goal = "fight"
+		# The hero's standing venture is kept: once the fight is over they
+		# pick the same goal back up rather than forgetting it.
 		a.decision_left = 0
 
 func _nearest_visible_foe(h, hostiles: Array):
@@ -3974,21 +4007,18 @@ func _assign_heroes() -> void:
 	for a in agents:
 		if a.kind != "hero" or not a.kingdom_owned:
 			continue
-		# An explore venture can be invalidated while underway (a posted
-		# flag gets claimed, or a frontier tile gets charted by someone
-		# else). Drop it and re-decide instead of finishing a stale trip.
-		if a.state == AgentC.TO_TARGET and a.purpose == AgentC.EXPLORE:
-			var stale := false
-			if a.goal == "explore_bounty" and not explore_bounties.has(a.target):
-				stale = true
-			elif a.goal == "explore" and explored_at(a.target):
-				stale = true
-			if stale:
-				a.state = AgentC.IDLE
-				a.purpose = ""
-				a.goal = ""
-				a.path = []
-				a.decision_left = 0
+		# A venture can be invalidated while underway (a bounty is claimed,
+		# a loot pile is taken, a frontier tile is charted by someone else).
+		# Drop it and re-decide instead of finishing a stale trip.
+		if a.state == AgentC.TO_TARGET and a.goal != "" \
+				and a.purpose != AgentC.INTERCEPT \
+				and not _hero_goal_valid(a):
+			a.state = AgentC.IDLE
+			a.purpose = ""
+			a.goal = ""
+			a.goal_target = Vector2i(-1, -1)
+			a.path = []
+			a.decision_left = 0
 		_hero_level_check(a)
 		if a.hero_class == "druid" and pollution >= druid_pollution_limit:
 			# The realm has despoiled too much of the land; the druid
@@ -4002,7 +4032,118 @@ func _assign_heroes() -> void:
 		if a.decision_left > 0:
 			a.decision_left -= 1
 			continue
+		# A scout who just charted a frontier tile may press on into the
+		# next patch of wilds instead of turning to something else.
+		if a.goal_done and a.goal == "explore" \
+				and rng.randf() < hero_explore_continue_chance \
+				and _hero_continue_explore(a):
+			continue
+		# A hero who was pulled off a venture (a fight, say) returns to it
+		# rather than rolling a brand-new goal the moment they are free.
+		if _hero_resume(a):
+			continue
 		_hero_decide(a)
+
+func _hero_finish(h) -> void:
+	# The goal's work is done: mark it and give the hero a short idle beat
+	# before the next decision instead of chaining activities back to back.
+	h.goal_done = true
+	h.decision_left = rng.randi_range(hero_idle_min, hero_idle_max)
+
+func _hero_continue_explore(h) -> bool:
+	var spot := _hero_frontier_target(h)
+	if spot.x < 0:
+		return false
+	h.goal_done = false
+	h.goal_target = spot
+	h.assign(spot, AgentC.EXPLORE)
+	return true
+
+func _hero_goal_valid(h) -> bool:
+	# Whether the hero's standing goal still has work in it. Completion and
+	# removal both read as invalid, so the next decision is a fresh draw.
+	if h == null or h.goal == "" or h.goal_done:
+		return false
+	var t: Vector2i = h.goal_target
+	match h.goal:
+		"bounty":
+			return bounties.has(t) and dens.has(t)
+		"smite":
+			return dens.has(t) and is_hostile_den(t)
+		"explore_bounty":
+			return explore_bounties.has(t)
+		"explore":
+			return t.x >= 0 and not explored_at(t)
+		"treasure":
+			return loot_piles.has(t)
+		"hunt":
+			return h.fatigue <= 2 and dens.has(t) \
+				and dens[t].get("kind", "") == "rabbit_warren" \
+				and int(dens[t].food) > 0
+		"protect":
+			return dens.has(t) and not is_hostile_den(t)
+		"pray":
+			return h.fatigue >= 2 and _count_complete("shrine") > 0
+		"carouse":
+			return h.fatigue < HERO_FATIGUE_MAX and taverns > 0
+		"shop":
+			return h.pouch >= HERO_PURSE_TARGET \
+				and _count_complete("market") > 0
+		"gear":
+			return h.pouch >= GEAR_COST and h.gear < HERO_GEAR_MAX \
+				and _nearest_forge_with_gear(h.tile()).x >= 0
+		"rest":
+			return h.fatigue >= HERO_FATIGUE_MAX
+		"assist":
+			return (buildings.has(t) and not buildings[t].complete) \
+				or terrain_works.has(t)
+		"leave":
+			return true
+	return false
+
+func _hero_resume(h) -> bool:
+	# Re-pin a still-valid goal to its original target without consuming a
+	# fresh draw. Patrol and other idle strolling is deliberately not
+	# resumed: with nothing to finish, the hero may as well choose anew.
+	# Overriding needs still win: a hero who is spent or badly hurt turns
+	# in to rest before marching out again.
+	if h.fatigue >= HERO_FATIGUE_MAX \
+			or h.hp <= maxi(1, int(ceil(h.max_hp / 3.0))):
+		return false
+	if not _hero_goal_valid(h):
+		return false
+	var from: Vector2i = h.tile()
+	h.goal_done = false
+	h.decision_left = 0
+	match h.goal:
+		"bounty", "smite":
+			h.quest_den = h.goal_target
+			h.assign(den_doorstep(h.goal_target, from), AgentC.ASSAULT)
+		"explore", "explore_bounty":
+			h.assign(h.goal_target, AgentC.EXPLORE)
+		"treasure":
+			h.assign(h.goal_target, AgentC.TREASURE)
+		"hunt":
+			h.assign(h.goal_target, AgentC.HUNT)
+		"protect":
+			h.assign(h.goal_target, AgentC.PROTECT)
+		"pray":
+			h.assign(h.goal_target, AgentC.PRAY)
+		"carouse":
+			h.assign(h.goal_target, AgentC.CAROUSE)
+		"shop":
+			h.assign(h.goal_target, AgentC.SHOP)
+		"gear":
+			h.assign(h.goal_target, AgentC.GEAR)
+		"rest":
+			h.assign(h.goal_target, AgentC.REST)
+		"assist":
+			h.assign(h.goal_target, AgentC.ASSIST)
+		"leave":
+			h.assign(h.goal_target, AgentC.LEAVE)
+		_:
+			return false
+	return true
 
 func _hero_decide(h) -> void:
 	var origin: Vector2i = h.tile()
@@ -4019,7 +4160,8 @@ func _hero_decide(h) -> void:
 				break
 	var goal := _pick_hero_goal(h, hero_goal_scores(h))
 	h.goal = goal
-	h.decision_left = 2 + rng.randi_range(0, 4)
+	h.goal_done = false
+	h.decision_left = 0
 	match goal:
 		"leave":
 			h.leave_reason = "restless"
@@ -4049,7 +4191,11 @@ func _hero_decide(h) -> void:
 		"carouse":
 			h.assign(_nearest_complete("tavern", from), AgentC.CAROUSE)
 		"explore":
-			h.assign(_explore_frontier_target(from), AgentC.EXPLORE)
+			if h.hero_class == "ranger":
+				h.assign(_explore_frontier_target(from, true,
+					ranger_search_radius), AgentC.EXPLORE)
+			else:
+				h.assign(_explore_frontier_target(from), AgentC.EXPLORE)
 		"explore_bounty":
 			h.assign(_explore_bounty_target(from), AgentC.EXPLORE)
 		"assist":
@@ -4058,6 +4204,11 @@ func _hero_decide(h) -> void:
 				AgentC.ASSIST)
 		_:
 			h.assign(_wilds_spot(keep_pos, 5, from), AgentC.WANDER)
+	# Pin the destination so a later interruption can resume this venture.
+	if goal == "bounty" or goal == "smite":
+		h.goal_target = h.quest_den
+	else:
+		h.goal_target = h.target
 
 func hero_count() -> int:
 	var n := 0
@@ -4147,7 +4298,20 @@ func _hero_level_check(h) -> void:
 		h.xp -= _hero_xp_to_next(h.level)
 		h.level += 1
 		h.max_hp += 2
-		h.hp = h.max_hp
+		# A level grants the same modest gain to current health; it does
+		# not wipe away old wounds. A hurt hero stays hurt and must still
+		# rest or pray to recover.
+		h.hp = mini(h.hp + 2, h.max_hp)
+		if h.state == AgentC.FLEEING and h.hp >= h.max_hp:
+			# If something did restore a retreating hero to full health,
+			# there are no wounds left to lick: end the retreat and let
+			# the next decision stand (exhaustion still sends them to
+			# rest).
+			h.state = AgentC.IDLE
+			h.purpose = ""
+			h.path = []
+			h.fighting = false
+			h.decision_left = 0
 		last_event = "%s rises to level %d" % [HERO_CLASSES[h.hero_class].title, h.level]
 
 func _hero_gain_xp(h, n: int) -> void:
@@ -4177,6 +4341,7 @@ func hero_explore(h) -> void:
 		last_event = "The %s charts the bounty ground and claims the purse!" \
 			% HERO_CLASSES[h.hero_class].title
 	hero_activity_xp(h, "explore")
+	_hero_finish(h)
 
 func hero_buy_gear(h) -> void:
 	# The forge's stock is real: a hero with coin and a free hand takes one
@@ -4195,6 +4360,7 @@ func hero_buy_gear(h) -> void:
 	gold += GEAR_COST
 	gear_sales += GEAR_COST
 	h.fatigue += 1
+	_hero_finish(h)
 	last_event = "The %s buys forged gear" % HERO_CLASSES[h.hero_class].title
 
 func hero_shop(h) -> void:
@@ -4206,16 +4372,19 @@ func hero_shop(h) -> void:
 		h.pouch = 0
 		last_event = "The %s spends loot at the market" % HERO_CLASSES[h.hero_class].title
 	h.fatigue += 1
+	_hero_finish(h)
 
 func hero_rest(h) -> void:
 	h.fatigue = 0
 	h.hp = h.max_hp
+	_hero_finish(h)
 
 func hero_pray(h) -> void:
 	# Candlelight and quiet: prayer eases a weary hero, and mends a
 	# little of what the wilds took.
 	h.fatigue = maxi(0, h.fatigue - 2)
 	h.hp = mini(h.hp + 1, h.max_hp)
+	_hero_finish(h)
 
 func hero_carouse(h) -> void:
 	# An evening of ale and dice: cheaper than rest, dearer than pride.
@@ -4229,6 +4398,7 @@ func hero_carouse(h) -> void:
 		var row: Dictionary = BUILD_TAX["tavern"]
 		b.tax = mini(int(b.tax) + 1, int(row.cap))
 		hero_activity_xp(h, "carouse")
+	_hero_finish(h)
 
 func hero_protect(h) -> void:
 	# The druid walks to a wild lair and tends it: a little food in its
@@ -4242,6 +4412,7 @@ func hero_protect(h) -> void:
 		hero_activity_xp(h, "protect")
 	h.fatigue += 1
 	h.leisure_left = hero_leisure_cooldown
+	_hero_finish(h)
 
 func hero_hunt(h) -> void:
 	# A spot of hunting: the warren's larder loses a hare or two, and the
@@ -4253,6 +4424,7 @@ func hero_hunt(h) -> void:
 		hero_activity_xp(h, "hunt")
 	h.fatigue += 1
 	h.leisure_left = hero_leisure_cooldown
+	_hero_finish(h)
 
 func hero_take_loot(h) -> void:
 	if loot_piles.has(h.target):
@@ -4261,6 +4433,7 @@ func hero_take_loot(h) -> void:
 		hero_activity_xp(h, "treasure")
 		last_event = "The %s pockets the dropped loot" % HERO_CLASSES[h.hero_class].title
 	h.fatigue += 1
+	_hero_finish(h)
 
 func hero_assist(h) -> void:
 	# Occasional flavor: a fresh hero with nothing better to score lends a
@@ -4275,6 +4448,7 @@ func hero_assist(h) -> void:
 	if worked or buildings.has(h.target) or terrain_works.has(h.target):
 		hero_activity_xp(h, "assist")
 	h.fatigue += 1
+	_hero_finish(h)
 
 func hero_assault_tick(h) -> void:
 	# Den damage flows from the combat step's siege accounting; here the
@@ -4283,6 +4457,7 @@ func hero_assault_tick(h) -> void:
 		h.state = AgentC.IDLE
 		h.purpose = ""
 		h.fatigue += 1
+		_hero_finish(h)
 		last_event = "The %s's work at the den is done" % HERO_CLASSES[h.hero_class].title
 		return
 	h.work_left = 1
