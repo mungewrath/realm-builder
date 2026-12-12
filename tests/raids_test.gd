@@ -20,6 +20,9 @@ func _initialize() -> void:
 	_test_den_growth()
 	_test_guards_spawn_and_intercept()
 	_test_combat_interrupts_behavior()
+	_test_monsters_target_peasants()
+	_test_raiders_focus_buildings()
+	_test_single_target_combat()
 	_test_guard_leash_and_no_siege()
 	_test_guard_behavior_pacing()
 	_test_guard_respawn()
@@ -452,6 +455,122 @@ func _test_combat_interrupts_behavior() -> void:
 	sim.update()
 	if a.fighting:
 		_fail("goblin kept fighting with no guard nearby")
+
+func _test_monsters_target_peasants() -> void:
+	# Monsters are not content to chew on walls: a peasant in reach is prey.
+	var sim = _make_sim(179)
+	sim.raids_enabled = false
+	sim.agents.clear()
+	sim.pop = 3
+	sim.shortage_grace = 100000
+	var AgentC = load("res://scripts/agents.gd")
+	var peasant = AgentC.new()
+	peasant.setup(sim, "peasant", sim.keep_pos)
+	peasant.home = sim.keep_pos
+	peasant.hp = 1 # a single blow drops this one before it can flee
+	peasant.max_hp = 1
+	sim.agents.append(peasant)
+	var g = AgentC.new()
+	g.setup(sim, "goblin", sim.keep_pos + Vector2i(1, 0))
+	g.home = sim.dens.keys()[0]
+	g.hp = 99
+	g.max_hp = 99
+	g.state = AgentC.IDLE
+	g.purpose = ""
+	sim.agents.append(g)
+	for i in 200:
+		sim.update()
+		if not sim.agents.has(peasant):
+			break
+	if sim.agents.has(peasant):
+		_fail("goblin never attacked an adjacent peasant")
+		return
+	if sim.peasants_lost < 1:
+		_fail("slain peasant was not counted")
+	if sim.pop != 2:
+		_fail("slain peasant did not reduce the population: %d" % sim.pop)
+
+func _test_raiders_focus_buildings() -> void:
+	# A warband on a building raid is not distracted by workers underfoot:
+	# it keeps hammering the structure while the peasant survives beside it.
+	var sim = _make_sim(183)
+	sim.raids_enabled = false
+	sim.agents.clear()
+	sim.pop = 1
+	var AgentC = load("res://scripts/agents.gd")
+	var farm := Vector2i(0, 0)
+	var max_hp: int = sim.building_max_hp("farm")
+	sim.buildings.clear()
+	sim.buildings[farm] = {"kind": "farm", "complete": true, "tax": 0,
+		"hp": max_hp, "max_hp": max_hp}
+	var peasant = AgentC.new()
+	peasant.setup(sim, "peasant", farm + Vector2i(1, 0))
+	peasant.home = sim.keep_pos
+	sim.agents.append(peasant)
+	var g = AgentC.new()
+	g.setup(sim, "goblin", farm)
+	g.home = sim.dens.keys()[0]
+	g.hp = 99
+	g.max_hp = 99
+	g.state = AgentC.ACTING
+	g.purpose = AgentC.RAID
+	g.target = farm
+	g.work_left = 1
+	g.path = []
+	sim.agents.append(g)
+	var before_hp: int = int(sim.buildings[farm].hp)
+	var peasant_hp: int = int(peasant.hp)
+	sim.update()
+	if sim.buildings.has(farm) and int(sim.buildings[farm].hp) >= before_hp:
+		_fail("committed raider ignored the building under its feet")
+	if int(peasant.hp) < peasant_hp:
+		_fail("committed raider turned on a passing peasant")
+
+func _test_single_target_combat() -> void:
+	# One attacker strikes one foe per tick. Adjacent guards must not both
+	# lose health to the same goblin in a single round.
+	var sim = _make_sim(181)
+	sim.raids_enabled = false
+	sim.agents.clear()
+	var AgentC = load("res://scripts/agents.gd")
+	var tile: Vector2i = sim.keep_pos + Vector2i(4, 4)
+	var g = AgentC.new()
+	g.setup(sim, "goblin", tile)
+	g.home = sim.dens.keys()[0]
+	g.hp = 999
+	g.max_hp = 999
+	g.state = AgentC.IDLE
+	g.purpose = ""
+	g.pos = Vector2(tile) + Vector2(0.5, 0.5)
+	g.path = []
+	sim.agents.append(g)
+	var guards := []
+	for off in [Vector2i(1, 0), Vector2i(-1, 0)]:
+		var gd = AgentC.new()
+		gd.setup(sim, "guard", tile + off)
+		gd.home = sim.keep_pos
+		gd.hp = 999
+		gd.max_hp = 999
+		gd.state = AgentC.IDLE
+		gd.purpose = ""
+		gd.pos = Vector2(tile + off) + Vector2(0.5, 0.5)
+		gd.path = []
+		sim.agents.append(gd)
+		guards.append(gd)
+	var landed := false
+	for i in 200:
+		var before := [int(guards[0].hp), int(guards[1].hp)]
+		sim.update()
+		var struck := 0
+		for j in 2:
+			if int(guards[j].hp) < int(before[j]):
+				struck += 1
+				landed = true
+		if struck > 1:
+			_fail("one monster struck %d guards in a single tick" % struck)
+			return
+	if not landed:
+		_fail("monster never landed a hit in the single-target check")
 
 func _test_guard_leash_and_no_siege() -> void:
 	# Guards defend the settlement: they chase raiders inside the leash,

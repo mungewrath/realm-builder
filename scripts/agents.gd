@@ -14,6 +14,7 @@ const FLEEING := "fleeing"
 
 const FARM := "farm"
 const BUILD := "build"
+const REPAIR := "repair"
 const COLLECT := "collect"
 const RAID := "raid"
 const INTERCEPT := "intercept"
@@ -130,6 +131,9 @@ func setup(k, kind_value: String, spawn: Vector2i) -> void:
 		"guard":
 			hp = kingdom.guard_hp
 			max_hp = hp
+		"peasant":
+			hp = kingdom.peasant_hp
+			max_hp = hp
 		"bandit":
 			hp = kingdom.bandit_hp
 			max_hp = hp
@@ -230,7 +234,7 @@ func _arrived() -> void:
 				FARM:
 					state = ACTING
 					work_left = kingdom.FARM_WORK_TICKS
-				BUILD, COLLECT, TERRAIN:
+				BUILD, COLLECT, TERRAIN, REPAIR:
 					state = ACTING
 					work_left = 1
 				RAID:
@@ -342,6 +346,14 @@ func _finish_work() -> void:
 				state = IDLE
 				purpose = ""
 			elif kingdom.tick_terrain(target):
+				state = IDLE
+				purpose = ""
+			else:
+				work_left = 1
+		REPAIR:
+			# Peasants patch a damaged structure a little at a time until it
+			# stands whole again (or the site is gone).
+			if kingdom.tick_repair(target):
 				state = IDLE
 				purpose = ""
 			else:

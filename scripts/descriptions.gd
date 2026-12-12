@@ -813,12 +813,16 @@ static func agent_activity(a) -> String:
 							return "walking to the fields"
 						"build":
 							return "off to raise a building"
+						"repair":
+							return "off to mend a damaged building"
 				"acting":
 					match a.purpose:
 						"farm":
 							return "working the rows"
 						"build":
 							return "hammering at the site"
+						"repair":
+							return "patching a damaged building"
 				"returning":
 					return "walking home"
 	return "about their business"

@@ -36,9 +36,9 @@ Realm Builder is an indirect kingdom sim. You do not command heroes or choose th
 
 **Taxes** accrue in farms, houses, taverns, and markets. The tax collector visits taxed buildings on a round and carries the proceeds back to the Palace. Uncollected tax waits in the building's purse, so long rounds and unsafe roads matter. Bandits like to ambush laden collectors.
 
-**Farms** define the realm's provisions capacity. Peasants work fields and deliver food to the Palace. A farm with no free farmer, or a cursed field, produces less. Peasants keep working when a raid is sighted; they only break off when danger actually reaches them. **Houses** raise the population ceiling and pay tax.
+**Farms** define the realm's provisions capacity. Peasants work fields and deliver food to the Palace. A farm with no free farmer, or a cursed field, produces less. Peasants keep working when a raid is sighted; they only break off when danger actually reaches them. Raiders are as willing to fall on the workers as on the walls, and a peasant cut down in the fields is a person lost from the population. **Houses** raise the population ceiling and pay tax.
 
-**Population growth** needs three things: room under the housing cap, enough farm capacity, and a steady flow of delivered provisions. If the population outgrows its food, people begin to leave slowly rather than the realm collapsing all at once. Population never falls below one.
+**Population growth** needs three things: room under the housing cap, enough farm capacity, and a steady flow of delivered provisions. If the population outgrows its food, people begin to leave slowly rather than the realm collapsing all at once. Population never falls below one, and the crown always keeps at least one peasant on the map so a ruined realm can begin to recover.
 
 The population number is abstract; only a small visible workforce of peasants walks the map. The rest are represented by the settlement's growth, taxes, and hero cap.
 
@@ -65,6 +65,7 @@ Fog is a real rule, not just a visual filter:
 - Buildings need a one-tile breathing gap from other buildings, including the Palace.
 - Every covered tile must be charted, clear of dens and other works, and on legal terrain.
 - Construction sites are raised by peasants. A site is not a working building until it is finished.
+- Damaged buildings are mended by peasants. New construction comes first; once no site is waiting, the workforce turns to patching up whatever stands damaged. Repairs pause while enemies are close to the structure, and additional villagers shelter rather than walk into a hostile camp, but the crown's last worker always remains so the capital can be mended once the danger passes.
 - Demolition is available from the inspector for friendly buildings. It refunds nothing, and the Palace cannot be demolished.
 
 ## Halls and Their People
@@ -153,11 +154,11 @@ Heroes decide for themselves whether a bounty is worth the trip. A bounty's pull
 
 ## Combat and Threats
 
-Combat is adjacency-based and resolved as attrition. Guards, heroes, and hostile raiders hit each other when they are next to one another. Defenders can break off when badly hurt; rank-and-file raiders are more likely to flee at the last moment. The dead may leave loot, and heroes gain experience from victories.
+Combat is adjacency-based and single-target: each fighter picks one enemy beside them and strikes only that foe. Several defenders can gang up on the same raider, and several raiders can gang up on the same defender, but no blow spills over onto a second target. Guards, heroes, and hostile raiders fight this way; prowling goblins, bandits, and the restless dead will set upon peasants as readily as soldiers, while a warband with a building to raze keeps its eyes on the walls. Defenders can break off when badly hurt; rank-and-file raiders are more likely to flee at the last moment. The dead may leave loot, and heroes gain experience from victories.
 
 When fighting breaks out, health bars appear over the combatants and lairs under siege. Floating hit and miss marks show each side's blows, and the inspector shows the exact health of any selected fighter or structure. Inspecting one of your heroes also shows an experience bar tracking their progress toward the next level.
 
-**Goblins** live in dens near the wild borders. Hungry dens send warbands out to raid. Each den starts with a different larder, so its warbands grow hungry and march on their own schedule rather than as one host. Their musters are staggered too: a den begins with its own delay and the wait between musters varies. They prefer farms, and will pass by a nearer house to reach one in sight; if no farm is in sight, they fall on the nearest standing building instead. Reaching a building is not the end of it: the warband hammers at its structure, and guards or heroes who arrive in time can drive the raiders off before it collapses. Successful raids make a den bolder and larger. Guards intercept near the realm; heroes are the ones who march out and siege the den itself.
+**Goblins** live in dens near the wild borders. Hungry dens send warbands out to raid. Each den starts with a different larder, so its warbands grow hungry and march on their own schedule rather than as one host. Their musters are staggered too: a den begins with its own delay and the wait between musters varies. They prefer farms, and will pass by a nearer house to reach one in sight; if no farm is in sight, they fall on the nearest standing building instead. Prowling goblins are just as happy to catch peasants in the open, but once a warband commits to a building it hammers the structure rather than chasing workers. Reaching a building is not the end of it: the warband hammers at its structure, and guards or heroes who arrive in time can drive the raiders off before it collapses. A den waits for its warband to come home before sending another, however long the fighting keeps them out. Successful raids make a den bolder and larger. Guards intercept near the realm; heroes are the ones who march out and siege the den itself.
 
 **Bandits** camp near the roads. They muster riders, shadow laden collectors and heroes, and steal what they can carry. A killed bandit may spill the takings onto the road as loot. Tribute can buy a camp's silence.
 

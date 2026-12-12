@@ -13,6 +13,8 @@ func _initialize() -> void:
 	_test_population_abstraction()
 	_test_pop_growth()
 	_test_shortage_churn()
+	_test_minimum_peasant()
+	_test_repair_jobs()
 	_test_long_run()
 	print("RESULT: %s" % ["PASS" if not failed else "FAIL"])
 	quit(1 if failed else 0)
@@ -242,6 +244,93 @@ func _test_shortage_churn() -> void:
 	for p in sim.buildings:
 		if not sim.buildings[p].complete:
 			_fail("stuck construction site at %s" % p)
+
+func _test_minimum_peasant() -> void:
+	# The realm never loses its last pair of hands: an empty population or a
+	# warband camped on the keep must not leave the capital unstaffed.
+	var sim = _make_sim(59)
+	var AgentC = load("res://scripts/agents.gd")
+	sim.agents.clear()
+	sim.pop = 0
+	sim._sync_peasants()
+	if sim._peasant_count() < 1:
+		_fail("no peasant emerged with an empty population")
+		return
+	# A threatened keep still gets its minimum worker, but no more are sent
+	# into the warband's reach.
+	sim.agents.clear()
+	sim.pop = 4
+	var g = AgentC.new()
+	g.setup(sim, "goblin", sim.keep_pos + Vector2i(1, 0))
+	g.home = sim.dens.keys()[0]
+	g.hp = 99
+	g.max_hp = 99
+	sim.agents.append(g)
+	sim._sync_peasants()
+	if sim._peasant_count() != 1:
+		_fail("threatened keep did not keep its minimum peasant: %d"
+			% sim._peasant_count())
+	# Once the threat is gone the rest of the visible workforce returns.
+	sim.agents.erase(g)
+	sim._sync_peasants()
+	if sim._peasant_count() != mini(sim.pop, sim.PEASANT_AGENT_CAP):
+		_fail("peasant workforce did not recover after the threat left: %d"
+			% sim._peasant_count())
+
+func _test_repair_jobs() -> void:
+	# Damaged buildings are repaired by peasants, but a new construction site
+	# always comes first.
+	var sim = _make_sim(53)
+	sim.agents.clear()
+	var farm: Vector2i = sim.keep_pos + Vector2i(1, 1)
+	var max_hp: int = sim.building_max_hp("farm")
+	sim.buildings[farm] = {"kind": "farm", "complete": true, "tax": 0,
+		"progress": sim.BUILD_WORK_TICKS, "hp": 10, "max_hp": max_hp}
+	var AgentC = load("res://scripts/agents.gd")
+	var p = AgentC.new()
+	p.setup(sim, "peasant", sim.keep_pos)
+	p.home = sim.keep_pos
+	p.state = AgentC.IDLE
+	sim.agents.append(p)
+	var site: Vector2i = sim.keep_pos + Vector2i(-1, 1)
+	sim.buildings[site] = {"kind": "house", "complete": false, "tax": 0,
+		"progress": 0, "hp": sim.building_max_hp("house"),
+		"max_hp": sim.building_max_hp("house")}
+	sim._assign_jobs()
+	if p.purpose != AgentC.BUILD:
+		_fail("peasant repaired before a new site was raised: %s" % p.purpose)
+	sim.buildings.erase(site)
+	p.state = AgentC.IDLE
+	p.purpose = ""
+	p.path = []
+	sim._assign_jobs()
+	if p.purpose != AgentC.REPAIR or p.target != farm:
+		_fail("peasant did not take the repair job: %s at %s"
+			% [p.purpose, p.target])
+	for i in 120:
+		sim.update()
+		if int(sim.buildings[farm].hp) >= int(sim.buildings[farm].max_hp):
+			break
+	if int(sim.buildings[farm].hp) != int(sim.buildings[farm].max_hp):
+		_fail("damaged farm never repaired: %d / %d"
+			% [int(sim.buildings[farm].hp), int(sim.buildings[farm].max_hp)])
+	if sim.repairs_done < 1:
+		_fail("completed repair not counted")
+	# Repairs wait while an enemy is close to the structure.
+	sim.buildings[farm].hp = 10
+	var g = AgentC.new()
+	g.setup(sim, "goblin", sim.keep_pos)
+	g.home = sim.dens.keys()[0]
+	g.hp = 99
+	g.max_hp = 99
+	sim.agents.append(g)
+	if sim._nearest_free_repair(sim.keep_pos) != Vector2i(-1, -1):
+		_fail("peasants sought repairs under a raider's nose")
+	var before: int = int(sim.buildings[farm].hp)
+	if sim.tick_repair(farm):
+		_fail("repair tick finished while a hostile stood by")
+	if int(sim.buildings[farm].hp) != before:
+		_fail("repair tick patched a building under threat")
 
 func _test_long_run() -> void:
 	var sim = _make_sim(17)

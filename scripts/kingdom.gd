@@ -20,6 +20,7 @@ const FARM_WORKERS_PER_FARM := 2
 const FARM_CAPACITY_POP := 4
 const GROWTH_FOOD := 16
 const BUILD_WORK_TICKS := 4
+const REPAIR_AMOUNT := 5
 const TAX_RATE_TICKS := 4
 const HOUSE_TAX_CAP := 15
 
@@ -50,6 +51,15 @@ const DEN_START_FOOD_MAX := 16
 # draws the warband. With no farm in sight they fall on the nearest standing
 # building instead. The Palace is never a raiding target.
 const RAID_FARM_SIGHT := 18
+# Peasants are fair game too: monsters notice the realm's workers within this
+# range and will fall on them instead of (or alongside) the buildings.
+const PEASANT_SIGHT := 8
+# Peasants will not patch a wall with raiders breathing down their necks:
+# repairs pause while a hostile is this close to the structure.
+const REPAIR_THREAT_RADIUS := 4
+# Villagers shelter from a warband camped on the keep: apart from the crown's
+# last worker, no new peasants emerge while a hostile is this close to home.
+const PEASANT_SPAWN_THREAT_RADIUS := 6
 const RAIDABLE_KINDS := ["farm", "house", "guardhouse", "training_hall",
 	"tavern", "market", "shrine", "blacksmith", "wizard_tower", "ranger_hut",
 	"mead_hall", "herbalist_grove", "graveyard", "sewers"]
@@ -415,11 +425,14 @@ var dens_spawned := 0
 var den_hp := 12
 var goblin_hp := 4
 var guard_hp := 6
+var peasant_hp := 3
 var rng := RandomNumberGenerator.new()
 var raids_launched := 0
 var dens_cleared := 0
 var buildings_razed := 0
 var buildings_demolished := 0
+var repairs_done := 0
+var peasants_lost := 0
 var guards_fallen := 0
 var intents_seen := {}
 var _removals := []
@@ -1079,6 +1092,30 @@ func tick_build(p: Vector2i) -> bool:
 		return true
 	return false
 
+func tick_repair(p: Vector2i) -> bool:
+	# One repair tick on a damaged structure. Peasants restore a little health
+	# at a time; progress persists across workers. Returns true when the
+	# building is whole again (or no longer exists as a finished structure).
+	if not buildings.has(p):
+		return true
+	var b: Dictionary = buildings[p]
+	if not b.complete:
+		return true
+	var kind: String = String(b.get("kind", ""))
+	var max_hp: int = int(b.get("max_hp", building_max_hp(kind)))
+	var hp: int = int(b.get("hp", max_hp))
+	if hp >= max_hp:
+		return true
+	if _hostile_near(p, REPAIR_THREAT_RADIUS):
+		return false
+	hp = mini(max_hp, hp + REPAIR_AMOUNT)
+	b.hp = hp
+	if hp < max_hp:
+		return false
+	repairs_done += 1
+	last_event = "The %s is repaired" % kind
+	return true
+
 func complete_building(p: Vector2i) -> void:
 	var b: Dictionary = buildings[p]
 	b.complete = true
@@ -1215,6 +1252,7 @@ func deliver(a) -> void:
 func _spawn_peasant() -> void:
 	var a = AgentC.new()
 	a.setup(self, "peasant", keep_pos)
+	a.home = keep_pos
 	a.speed = 1.0
 	agents.append(a)
 func _peasant_count() -> int:
@@ -1256,9 +1294,14 @@ func _sync_peasants() -> void:
 	# Population keeps growing as an abstract number; only a small visible
 	# workforce ever walks the map. This keeps houses cheap to add without
 	# turning the simulation into a crowd of pathfinding villagers.
-	var want: int = mini(pop, PEASANT_AGENT_CAP)
+	# The realm always keeps at least one pair of hands: an empty larder or a
+	# warband camped on the keep must not leave the capital with nobody to
+	# bring in food or mend its walls.
+	var want: int = maxi(1, mini(pop, PEASANT_AGENT_CAP))
 	var have := _peasant_count()
 	while have < want:
+		if have > 0 and _hostile_near(keep_pos, PEASANT_SPAWN_THREAT_RADIUS):
+			break
 		_spawn_peasant()
 		have += 1
 	while have > want:
@@ -1543,6 +1586,43 @@ func _nearest_living_near(from_agent, center: Vector2i, radius: int):
 		best = e
 	return best
 
+func _nearest_peasant_near(center: Vector2i, radius: int):
+	# Monsters see the realm's workers as prey, not just its walls.
+	var best = null
+	var best_d := INF
+	var r2 := radius * radius
+	for e in agents:
+		if e.kind != "peasant" or not e.kingdom_owned \
+				or e.hp <= 0 or _removals.has(e):
+			continue
+		var d := Vector2(e.tile()).distance_squared_to(Vector2(center))
+		if d > r2 or d >= best_d:
+			continue
+		best_d = d
+		best = e
+	return best
+
+func _has_raid_target(from: Vector2i) -> bool:
+	if _nearest_raid_target(from).x >= 0:
+		return true
+	return _nearest_peasant_near(from, PEASANT_SIGHT) != null
+
+func _hostile_near(center: Vector2i, radius: int) -> bool:
+	# Used to keep peasants from repairing under the enemy's nose.
+	var r2 := radius * radius
+	for a in agents:
+		if a.hp <= 0 or _removals.has(a) or not _is_hostile_agent(a):
+			continue
+		if Vector2(a.tile()).distance_squared_to(Vector2(center)) <= r2:
+			return true
+	return false
+
+func _committed_to_raid(a) -> bool:
+	# A goblin warband with a building mission keeps its eyes on the prize:
+	# the walls are the target, not whatever workers scurry past. Prowlers,
+	# raiders sent after a peasant, and other monsters still hunt workers.
+	return a.kind == "goblin" and a.purpose == AgentC.RAID
+
 func undead_raid(u) -> void:
 	# The unquiet dead do not loot; they spoil what the living need. A farm
 	# loses provisions, a house loses coin to broken stores and panic.
@@ -1747,6 +1827,10 @@ func _assign_jobs() -> void:
 		if site.x >= 0:
 			a.assign(site, AgentC.BUILD)
 			continue
+		var repair := _nearest_free_repair(a.tile())
+		if repair.x >= 0:
+			a.assign(repair, AgentC.REPAIR)
+			continue
 		var work := _nearest_free_terrain(a.tile())
 		if work.x >= 0:
 			a.assign(work, AgentC.TERRAIN)
@@ -1794,6 +1878,26 @@ func _nearest_free_site(from: Vector2i) -> Vector2i:
 	var best_d := INF
 	for p in buildings:
 		if buildings[p].complete or _claimed(p, AgentC.BUILD):
+			continue
+		var d := Vector2(p).distance_squared_to(Vector2(from))
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+func _nearest_free_repair(from: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for p in buildings:
+		var b: Dictionary = buildings[p]
+		if not b.complete or _claimed(p, AgentC.REPAIR):
+			continue
+		var kind: String = String(b.get("kind", ""))
+		var max_hp: int = int(b.get("max_hp", building_max_hp(kind)))
+		var hp: int = int(b.get("hp", max_hp))
+		if hp >= max_hp:
+			continue
+		if _hostile_near(p, REPAIR_THREAT_RADIUS):
 			continue
 		var d := Vector2(p).distance_squared_to(Vector2(from))
 		if d < best_d:
@@ -2004,7 +2108,7 @@ func _dens_tick() -> void:
 		if den.intent == "muster":
 			# Gathering a warband: hold the home goblins and watch for quorum.
 			if idle.size() >= MIN_WARBAND \
-					and _nearest_raid_target(p).x >= 0:
+					and _has_raid_target(p):
 				_launch_raid(p, idle)
 			else:
 				den.intent_left = int(den.intent_left) - 1
@@ -2053,6 +2157,13 @@ func _den_muster(p: Vector2i, den: Dictionary, pop: int) -> void:
 	_spawn_goblin(p)
 
 func _den_pick_mood(p: Vector2i, den: Dictionary, idle: Array) -> void:
+	# A den does not send a second warband while its first is still out: hold
+	# in rest until the raiders come home (peasant skirmishes can prolong a
+	# march well past the usual rest window).
+	if _raiders_out(p) > 0:
+		den.intent = "rest"
+		den.intent_left = maxi(int(den.intent_left), 20)
+		return
 	var weights: Dictionary = den_intent_weights \
 		if not den_intent_weights.is_empty() else _den_mood_weights(den)
 	var roll := _weighted_intent(weights)
@@ -2076,7 +2187,7 @@ func _den_pick_mood(p: Vector2i, den: Dictionary, idle: Array) -> void:
 				den.intent = "muster"
 				den.intent_left = 30 + rng.randi_range(0, 30)
 				_warband_behave(AgentC.LURK, idle)
-			elif _nearest_raid_target(p).x < 0:
+			elif not _has_raid_target(p):
 				# Nothing worth burning yet: rest a little and re-roll.
 				den.intent = "lurk"
 				den.intent_left = 20
@@ -2110,12 +2221,32 @@ func _warband_behave(mood: String, idle: Array) -> void:
 	for a in idle:
 		_goblin_behave(a, mood)
 
+func _raiders_out(den_pos: Vector2i) -> int:
+	var n := 0
+	for a in agents:
+		if a.kind == "goblin" and a.home == den_pos \
+				and a.purpose == AgentC.RAID and a.hp > 0 \
+				and not _removals.has(a):
+			n += 1
+	return n
+
 func _launch_raid(den_pos: Vector2i, idle: Array) -> void:
 	var den: Dictionary = dens[den_pos]
-	var target := _nearest_raid_target(den_pos)
-	for a in idle:
-		a.assign(target, AgentC.RAID)
-		a.behavior_left = 0
+	if _raiders_out(den_pos) > 0:
+		den.intent = "rest"
+		den.intent_left = maxi(int(den.intent_left), 20)
+		return
+	var prey = _nearest_peasant_near(den_pos, PEASANT_SIGHT)
+	if prey != null:
+		# A worker within reach is easier plunder than a fortified hall.
+		for a in idle:
+			a.chase(prey)
+			a.behavior_left = 0
+	else:
+		var target := _nearest_raid_target(den_pos)
+		for a in idle:
+			a.assign(target, AgentC.RAID)
+			a.behavior_left = 0
 	den.intent = "rest"
 	den.intent_left = den_raid_rest
 	raids_launched += 1
@@ -2156,6 +2287,11 @@ func _goblin_behave(g, roll: String) -> void:
 			g.assign(_wilds_spot(g.home, 8, g.tile()), AgentC.WANDER)
 			g.behavior_left = 15 + rng.randi_range(0, 20)
 		"prowl":
+			var prey = _nearest_peasant_near(g.tile(), PEASANT_SIGHT)
+			if prey != null:
+				g.chase(prey)
+				g.behavior_left = 20 + rng.randi_range(0, 20)
+				return
 			var target := _nearest_raid_target(g.tile())
 			if target.x < 0:
 				_goblin_behave(g, "wander")
@@ -4485,7 +4621,9 @@ func adjacent_foes(a) -> int:
 	for other in agents:
 		if other == a:
 			continue
-		if a_hostile and _is_defender_agent(other) \
+		if a_hostile and (_is_defender_agent(other) \
+				or (other.kingdom_owned and other.kind == "peasant" \
+					and not _committed_to_raid(a))) \
 				and other.adjacent_to(a.tile()):
 			n += 1
 		elif a_defender and _is_hostile_agent(other) \
@@ -4535,34 +4673,21 @@ func _combat_feedback(tile: Vector2i, kind: String, amount: int, side: String) -
 	combat_feedback.append({"tile": tile, "kind": kind, "amount": amount, "side": side})
 
 func _combat_step() -> void:
-	# Simple attrition: foes on neighbouring tiles trade blows. A fighter who
-	# drops to the flee threshold breaks for home; anyone at 0 hp is reaped.
-	# Heroes roll accuracy and hit for a flat, slowly level-scaled amount.
+	# Each fighter picks a single adjacent enemy and strikes it. Several
+	# fighters may gang up on one target, but a blow never spills over onto a
+	# second foe. A fighter who drops to the flee threshold breaks for home;
+	# anyone at 0 hp is reaped. Heroes roll accuracy and hit for a flat,
+	# slowly level-scaled amount.
 	combat_feedback.clear()
-	var gobs := []
-	var guards := []
-	var heroes := []
-	var bands := []
-	var rats := []
-	var allies := []
-	var hostile_dead := []
+	var hostiles := []
+	var defenders := []
 	for a in agents:
-		if a.kind == "goblin":
-			gobs.append(a)
-		elif a.kind == "bandit":
-			bands.append(a)
-		elif a.kind == "rat":
-			rats.append(a)
-		elif a.kind == "guard":
-			guards.append(a)
-		elif a.kind == "hero" and a.kingdom_owned:
-			heroes.append(a)
-		elif a.kind == "undead":
-			if a.undead_side == "ally":
-				allies.append(a)
-			else:
-				hostile_dead.append(a)
-	var hostiles: Array = gobs + bands + rats + hostile_dead
+		if a.hp <= 0 or _removals.has(a):
+			continue
+		if _is_hostile_agent(a):
+			hostiles.append(a)
+		elif _is_defender_agent(a):
+			defenders.append(a)
 	# Spatial bucketing keeps the adjacency checks from becoming O(n^2).
 	var by_tile := {}
 	for a in agents:
@@ -4578,60 +4703,82 @@ func _combat_step() -> void:
 				if by_tile.has(nt):
 					out.append(by_tile[nt])
 		return out
-	for foe in hostiles:
-		var damage := 0
-		var hitters := []
-		var engaged := false
-		var ft: Vector2i = foe.tile()
-		for bucket in tiles_for.call(ft):
-			for g in bucket:
-				if g.kind == "guard":
-					engaged = true
-					var guard_dmg: int = guard_melee_damage(g)
-					if rng.randf() < guard_accuracy(g):
-						damage += guard_dmg
-						_combat_feedback(ft, "hit", guard_dmg, "realm")
-					else:
-						_combat_feedback(g.tile(), "miss", 0, "realm")
-				elif g.kind == "hero" and g.kingdom_owned:
-					engaged = true
-					var hero_dmg: int = hero_melee_damage(g)
-					if rng.randf() < hero_accuracy(g):
-						damage += hero_dmg
-						hitters.append(g)
-						_combat_feedback(ft, "hit", hero_dmg, "realm")
-					else:
-						_combat_feedback(g.tile(), "miss", 0, "realm")
-				elif g.kind == "undead" and g.undead_side == "ally":
-					engaged = true
-					damage += 2
-					_combat_feedback(ft, "hit", 2, "realm")
-		if engaged and foe.state != AgentC.FLEEING:
-			foe.fighting = true
-			foe.behavior_left = 0
-		if damage > 0:
-			var wounded: bool = foe.hp > 0
-			foe.hurt(damage)
-			if wounded and foe.hp <= 0:
-				for h in hitters:
-					_hero_gain_xp(h, 1)
-	for d in (guards + heroes + allies):
-		var enemies := 0
-		var adjacent := 0
-		var dt: Vector2i = d.tile()
+	# Resolve every blow together, so a kill mid-step does not rob a later
+	# attacker of their swing.
+	var pending := {} # target -> {"damage": int, "hitters": Array}
+	for a in hostiles + defenders:
+		var dt: Vector2i = a.tile()
+		var a_hostile: bool = _is_hostile_agent(a)
+		var candidates := []
 		for bucket in tiles_for.call(dt):
-			for foe in bucket:
-				if (foe.kind == "goblin" or foe.kind == "bandit" or foe.kind == "rat" 						or (foe.kind == "undead" and foe.undead_side != "ally")) 						and foe.adjacent_to(dt):
-					adjacent += 1
-					if rng.randf() < monster_accuracy(foe):
-						enemies += monster_melee_damage(foe)
-						_combat_feedback(dt, "hit", monster_melee_damage(foe), "foe")
-					else:
-						_combat_feedback(foe.tile(), "miss", 0, "foe")
-		if adjacent > 0 and (d.kind == "hero" or d.kind == "guard" 				or d.kind == "undead"):
-			d.fighting = true
-		if enemies > 0:
-			d.hurt(enemies)
+			for other in bucket:
+				if other == a or other.hp <= 0 or _removals.has(other) \
+						or not a.adjacent_to(other.tile()):
+					continue
+				if a_hostile:
+					if _is_defender_agent(other) \
+							or (other.kingdom_owned and other.kind == "peasant" \
+								and not _committed_to_raid(a)):
+						candidates.append(other)
+				elif _is_hostile_agent(other):
+					candidates.append(other)
+		if candidates.is_empty():
+			continue
+		if a_hostile:
+			if a.state != AgentC.FLEEING:
+				a.fighting = true
+				a.behavior_left = 0
+		else:
+			a.fighting = true
+		# Single target: favour a wounded foe, then the nearest, then a
+		# stable tile order so the choice stays deterministic.
+		candidates.sort_custom(func(x, y):
+			if x.hp != y.hp:
+				return x.hp < y.hp
+			var dx := Vector2(x.tile()).distance_squared_to(Vector2(dt))
+			var dy := Vector2(y.tile()).distance_squared_to(Vector2(dt))
+			if dx != dy:
+				return dx < dy
+			if x.tile().x != y.tile().x:
+				return x.tile().x < y.tile().x
+			return x.tile().y < y.tile().y)
+		var target = candidates[0]
+		var damage := 0
+		var hit := false
+		if a.kind == "undead" and a.undead_side == "ally":
+			damage = 2
+			hit = true
+		elif a_hostile:
+			if rng.randf() < monster_accuracy(a):
+				damage = maxi(1, monster_melee_damage(a))
+				hit = true
+		elif a.kind == "guard":
+			if rng.randf() < guard_accuracy(a):
+				damage = maxi(1, guard_melee_damage(a))
+				hit = true
+		else:
+			if rng.randf() < hero_accuracy(a):
+				damage = maxi(1, hero_melee_damage(a))
+				hit = true
+		if not hit:
+			_combat_feedback(a.tile(), "miss", 0, "foe" if a_hostile else "realm")
+			continue
+		var side := "foe" if a_hostile else "realm"
+		_combat_feedback(target.tile(), "hit", damage, side)
+		if not pending.has(target):
+			pending[target] = {"damage": 0, "hitters": []}
+		pending[target].damage = int(pending[target].damage) + damage
+		if a.kind == "hero":
+			pending[target].hitters.append(a)
+	for target in pending:
+		var total: int = int(pending[target].damage)
+		if total <= 0 or target.hp <= 0:
+			continue
+		var wounded: bool = target.hp > 0
+		target.hurt(total)
+		if wounded and target.hp <= 0:
+			for h in pending[target].hitters:
+				_hero_gain_xp(h, 1)
 	for p in dens.duplicate():
 		var den: Dictionary = dens[p]
 		if not is_hostile_den(p) and not bounties.has(p):
@@ -4639,6 +4786,8 @@ func _combat_step() -> void:
 		var besiegers := 0
 		for bucket in tiles_for.call(p):
 			for g in bucket:
+				if g.hp <= 0 or _removals.has(g):
+					continue
 				if g.kind == "guard":
 					var siege_guard_dmg: int = guard_melee_damage(g)
 					if rng.randf() < guard_accuracy(g):
@@ -4710,17 +4859,26 @@ func _clear_den(p: Vector2i) -> void:
 
 func _reap() -> void:
 	var guard_fell := false
+	var peasant_fell := false
 	var fallen_hero_class := ""
 	for a in agents:
 		if a.hp <= 0 and (a.kind == "guard" or a.kind == "goblin" \
 				or a.kind == "bandit" or a.kind == "hero" \
-				or a.kind == "undead" or a.kind == "rat") \
+				or a.kind == "undead" or a.kind == "rat" \
+				or a.kind == "peasant") \
 				and not _removals.has(a):
 			_removals.append(a)
 			match a.kind:
 				"guard":
 					guards_fallen += 1
 					guard_fell = true
+					_record_corpse(a.tile())
+				"peasant":
+					# The visible workforce stands in for the realm's people;
+					# a slain peasant is a person lost from the population.
+					peasants_lost += 1
+					peasant_fell = true
+					pop = maxi(1, pop - 1)
 					_record_corpse(a.tile())
 				"goblin":
 					_record_corpse(a.tile())
@@ -4751,6 +4909,8 @@ func _reap() -> void:
 		last_event = "A guard fell in battle!"
 	elif fallen_hero_class != "":
 		last_event = "A %s has fallen in battle!" % HERO_CLASSES[fallen_hero_class].title
+	elif peasant_fell:
+		last_event = "A peasant was slain by raiders!"
 	for x in _removals:
 		agents.erase(x)
 	_removals.clear()
