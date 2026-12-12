@@ -155,7 +155,7 @@ Heroes decide for themselves whether a bounty is worth the trip. A bounty's pull
 
 Combat is adjacency-based and resolved as attrition. Guards, heroes, and hostile raiders hit each other when they are next to one another. Defenders can break off when badly hurt; rank-and-file raiders are more likely to flee at the last moment. The dead may leave loot, and heroes gain experience from victories.
 
-When fighting breaks out, health bars appear over the combatants and lairs under siege. Floating hit and miss marks show each side's blows, and the inspector shows the exact health of any selected fighter or structure.
+When fighting breaks out, health bars appear over the combatants and lairs under siege. Floating hit and miss marks show each side's blows, and the inspector shows the exact health of any selected fighter or structure. Inspecting one of your heroes also shows an experience bar tracking their progress toward the next level.
 
 **Goblins** live in dens near the wild borders. Hungry dens send warbands out to raid. Each den starts with a different larder, so its warbands grow hungry and march on their own schedule rather than as one host. Their musters are staggered too: a den begins with its own delay and the wait between musters varies. They prefer farms, and will pass by a nearer house to reach one in sight; if no farm is in sight, they fall on the nearest standing building instead. Reaching a building is not the end of it: the warband hammers at its structure, and guards or heroes who arrive in time can drive the raiders off before it collapses. Successful raids make a den bolder and larger. Guards intercept near the realm; heroes are the ones who march out and siege the den itself.
 

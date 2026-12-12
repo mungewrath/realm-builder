@@ -368,7 +368,7 @@ func _test_level_up_increments_hp() -> void:
 	h.xp = 0
 	h.max_hp = 10
 	h.hp = 7
-	sim._hero_gain_xp(h, 16) # exactly the first-level threshold
+	sim._hero_gain_xp(h, sim._hero_xp_to_next(1)) # exactly the first-level threshold
 	if h.level != 2:
 		_fail("hero did not reach level 2: level %d xp %d" % [h.level, h.xp])
 		return
@@ -470,7 +470,7 @@ func _test_flee_does_not_stick() -> void:
 		_fail("wounded warrior did not fall back: hp %d/%d" \
 			% [h.hp, h.max_hp])
 		return
-	sim._hero_gain_xp(h, 50)
+	sim._hero_gain_xp(h, sim._hero_xp_to_next(h.level))
 	if h.max_hp != 12 or h.hp != 4:
 		_fail("level-up healed past the increment: hp %d/%d" \
 			% [h.hp, h.max_hp])
@@ -482,7 +482,7 @@ func _test_flee_does_not_stick() -> void:
 	# If a retreating hero is somehow restored to full health, the retreat
 	# ends rather than showing a healthy hero licking wounds.
 	h.hp = h.max_hp
-	sim._hero_gain_xp(h, 40)
+	sim._hero_gain_xp(h, sim._hero_xp_to_next(h.level))
 	if h.hp != h.max_hp:
 		_fail("level-up did not leave the full-health hero topped up: %d/%d" \
 			% [h.hp, h.max_hp])
@@ -663,18 +663,25 @@ func _test_explore_continuation() -> void:
 		return
 	h.goal = "explore"
 	h.goal_done = true
-	h.decision_left = 0
+	# A finished explore leaves an idle beat behind; pressing on should
+	# override that beat rather than wait it out.
+	h.decision_left = 5
 	h.state = "idle"
 	h.purpose = ""
 	h.path = []
+	var explored_before: int = sim.tiles_explored
+	var xp_before: int = h.xp
 	sim.update()
-	if h.goal_done:
-		_fail("explore continuation left the goal marked done")
-	if h.goal != "explore" or h.purpose != "explore":
+	# The greedy frontier pick may be adjacent, so pressing on can either
+	# set out for the next patch or chart it within the same tick.
+	var set_out: bool = h.state == "to_target" and h.purpose == "explore"
+	var charted: bool = sim.tiles_explored > explored_before and h.xp > xp_before
+	if not set_out and not charted:
+		_fail("continued exploration neither set out nor charted: goal=%s purpose=%s state=%s" \
+			% [h.goal, h.purpose, h.state])
+	if h.goal != "explore":
 		_fail("ranger did not continue exploring: goal=%s purpose=%s" \
 			% [h.goal, h.purpose])
-	if h.state != "to_target":
-		_fail("continued exploration did not set out: state=%s" % h.state)
 
 func _test_explore_bounty_flow() -> void:
 	var sim = _make_sim(241)

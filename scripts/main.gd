@@ -24,6 +24,10 @@ var inspect_health_row: VBoxContainer
 var inspect_health_bar: ProgressBar
 var inspect_health_label: Label
 var inspect_health_fill: StyleBoxFlat
+var inspect_xp_row: VBoxContainer
+var inspect_xp_bar: ProgressBar
+var inspect_xp_label: Label
+var inspect_xp_fill: StyleBoxFlat
 var inspect_action: Button
 var inspect_action2: Button
 
@@ -308,6 +312,25 @@ func _build_inspect_panel() -> void:
 	inspect_health_bar.add_theme_stylebox_override("fill", inspect_health_fill)
 	inspect_health_row.add_child(inspect_health_label)
 	inspect_health_row.add_child(inspect_health_bar)
+	inspect_xp_row = VBoxContainer.new()
+	inspect_xp_row.add_theme_constant_override("separation", 2)
+	inspect_xp_label = Label.new()
+	inspect_xp_label.add_theme_font_size_override("font_size", 18)
+	inspect_xp_bar = ProgressBar.new()
+	inspect_xp_bar.custom_minimum_size = Vector2(0, 16)
+	inspect_xp_bar.show_percentage = false
+	inspect_xp_bar.max_value = 1.0
+	inspect_xp_bar.value = 0.0
+	var xp_bg := StyleBoxFlat.new()
+	xp_bg.bg_color = Color(0.1, 0.1, 0.12, 0.9)
+	xp_bg.set_corner_radius_all(3)
+	inspect_xp_fill = StyleBoxFlat.new()
+	inspect_xp_fill.bg_color = Color(0.42, 0.55, 0.92)
+	inspect_xp_fill.set_corner_radius_all(3)
+	inspect_xp_bar.add_theme_stylebox_override("background", xp_bg)
+	inspect_xp_bar.add_theme_stylebox_override("fill", inspect_xp_fill)
+	inspect_xp_row.add_child(inspect_xp_label)
+	inspect_xp_row.add_child(inspect_xp_bar)
 	inspect_blurb = _make_body_label()
 	inspect_status = _make_body_label()
 	inspect_units = _make_body_label()
@@ -321,6 +344,7 @@ func _build_inspect_panel() -> void:
 	inspect_action2.pressed.connect(_on_inspect_action2)
 	vb.add_child(top)
 	vb.add_child(inspect_health_row)
+	vb.add_child(inspect_xp_row)
 	vb.add_child(inspect_blurb)
 	vb.add_child(inspect_status)
 	vb.add_child(inspect_action)
@@ -351,6 +375,21 @@ func _show_health(label: String, current: int, maximum: int) -> void:
 func _hide_health() -> void:
 	if inspect_health_row != null:
 		inspect_health_row.visible = false
+
+func _show_xp(current: int, needed: int) -> void:
+	if inspect_xp_row == null:
+		return
+	if needed <= 0:
+		_hide_xp()
+		return
+	inspect_xp_row.visible = true
+	inspect_xp_label.text = "XP %d / %d" % [current, needed]
+	inspect_xp_bar.max_value = float(needed)
+	inspect_xp_bar.value = clampf(float(current), 0.0, float(needed))
+
+func _hide_xp() -> void:
+	if inspect_xp_row != null:
+		inspect_xp_row.visible = false
 
 func _health_color(ratio: float) -> Color:
 	if ratio <= 0.25:
@@ -432,6 +471,7 @@ func _inspect(p: Vector2i) -> void:
 
 func _fill_tile_inspect(b, den, pile_gold: int) -> void:
 	_hide_health()
+	_hide_xp()
 	if b != null:
 		inspect_title.text = Descriptions.building_title(b.kind)
 		inspect_blurb.text = Descriptions.building_blurb(b.kind)
@@ -582,6 +622,10 @@ func _inspect_agent(a) -> void:
 	inspect_title.text = Descriptions.unit_title(a)
 	inspect_blurb.text = Descriptions.hero_blurb(a) if a.kind == "hero" else ""
 	_show_health("Health", int(a.hp), int(a.max_hp))
+	if a.kind == "hero" and a.kingdom_owned:
+		_show_xp(int(a.xp), sim._hero_xp_to_next(a.level))
+	else:
+		_hide_xp()
 	inspect_status.text = Descriptions.agent_activity(a)
 	if a.kind == "hero" and a.kingdom_owned:
 		inspect_status.text += "\nAccuracy %d%% · melee %d" % [
@@ -649,6 +693,7 @@ func _inspect_tile(p: Vector2i) -> void:
 func _close_inspect() -> void:
 	inspect_panel.visible = false
 	_hide_health()
+	_hide_xp()
 	selected_tile = Vector2i(-1, -1)
 	selected_unit = null
 	map_view.selected = Vector2i(-1, -1)

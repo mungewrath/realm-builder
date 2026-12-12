@@ -98,28 +98,37 @@ func _test_level_curve() -> void:
 			% sim._hero_xp_to_next(10))
 
 func _test_explore_xp() -> void:
-	var sim = _make_sim(809, true)
-	sim.heroes_enabled = false
-	var h = _hero(sim, "wizard", sim.keep_pos)
-	_fresh_xp(h)
-	h.pos = Vector2(sim.keep_pos) + Vector2(0.5, 0.5)
-	var target: Vector2i = sim._explore_frontier_target(h.tile())
-	if target.x < 0:
-		_fail("no frontier to explore for the xp test")
-		return
-	var xp0: int = h.xp
 	var AgentC = load("res://scripts/agents.gd")
-	h.assign(target, AgentC.EXPLORE)
-	for i in 400:
-		sim.update()
-		if h.state == "idle" and h.purpose == "":
-			break
-	if h.purpose == AgentC.EXPLORE:
-		_fail("wizard never finished exploring")
-	if h.state != "idle":
-		_fail("wizard did not settle after exploring")
-	if h.xp - xp0 != 4:
-		_fail("exploring wizard gained %d xp, expected primary 4" % (h.xp - xp0))
+	for cls in ["wizard", "ranger"]:
+		var sim = _make_sim(809, true)
+		# Run the real decision loop: unlike a bare assign(), that sets the
+		# hero's goal, which the goal-validity check inspects each tick.
+		sim.heroes_enabled = true
+		sim.hero_arrival_chance = 0.0
+		sim.hero_explore_continue_chance = 0.0
+		var h = _hero(sim, cls, sim.keep_pos)
+		_fresh_xp(h)
+		h.pos = Vector2(sim.keep_pos) + Vector2(0.5, 0.5)
+		var target: Vector2i = sim._hero_frontier_target(h)
+		if target.x < 0:
+			_fail("no frontier to explore for the %s xp test" % cls)
+			return
+		var xp0: int = h.xp
+		h.goal = "explore"
+		h.goal_done = false
+		h.goal_target = target
+		h.assign(target, AgentC.EXPLORE)
+		for i in 400:
+			sim.update()
+			if h.state == "idle" and h.purpose == "":
+				break
+		if h.purpose == AgentC.EXPLORE:
+			_fail("%s never finished exploring" % cls)
+		if h.state != "idle":
+			_fail("%s did not settle after exploring" % cls)
+		if h.xp - xp0 != 4:
+			_fail("exploring %s gained %d xp, expected primary 4" \
+				% [cls, h.xp - xp0])
 
 func _test_activity_integration() -> void:
 	var AgentC = load("res://scripts/agents.gd")

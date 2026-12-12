@@ -267,7 +267,7 @@ const HERO_CAROUSE_TICKS := 8
 const HERO_PRAY_TICKS := 6
 const HERO_HUNT_TICKS := 4
 const HERO_PROTECT_TICKS := 5
-const HERO_XP_PER_LEVEL := 16
+const HERO_XP_PER_LEVEL := 11
 # Each level's price carries a small exponential kick on top of the linear
 # step, so early levels stay quick but veterans take longer to advance.
 const HERO_XP_GROWTH := 1.25
@@ -3821,13 +3821,12 @@ func _explore_bounty_target(from: Vector2i) -> Vector2i:
 	# the uncharted frontier.
 	return _best_explore_bounty(from)
 
-func _explore_frontier_target(from: Vector2i, prefer_far := false,
-		depth_cap := -1) -> Vector2i:
-	# Find an uncharted walkable tile within a short walk. A local flood is
-	# enough: heroes need a frontier to wander toward, not a proof that some
-	# far corner is reachable. The depth cap also stops a hero in a fully
-	# charted pocket from flooding the realm every decision. Rangers may ask
-	# for the farthest reachable frontier so each ranging is a real journey.
+func _explore_frontier_target(from: Vector2i, depth_cap := -1) -> Vector2i:
+	# Greedy frontier pick: flood outward and take the nearest uncharted
+	# walkable tile. A local flood is enough — heroes need a piece of the
+	# frontier to wander toward, not a proof that some far corner is
+	# reachable. The depth cap also stops a hero in a fully charted pocket
+	# from flooding the realm on every decision.
 	if not fog_enabled:
 		return Vector2i(-1, -1)
 	if uncharted_open.is_empty():
@@ -3838,8 +3837,6 @@ func _explore_frontier_target(from: Vector2i, prefer_far := false,
 	var depth := {from: 0}
 	var queue: Array = [from]
 	var head := 0
-	var best := Vector2i(-1, -1)
-	var best_depth := -1
 	while head < queue.size():
 		var cur: Vector2i = queue[head]
 		head += 1
@@ -3859,26 +3856,27 @@ func _explore_frontier_target(from: Vector2i, prefer_far := false,
 					continue
 			prev[n] = cur
 			depth[n] = next_depth
+			# BFS order means the first uncharted tile found is the
+			# shortest walk from here.
 			if explored[n.y * world.SIZE_X + n.x] == 0:
-				if not prefer_far:
-					return n
-				if next_depth > best_depth:
-					best_depth = next_depth
-					best = n
+				return n
 			queue.append(n)
-	return best
+	return Vector2i(-1, -1)
 
 func _hero_frontier_target(h) -> Vector2i:
+	# Rangers scan a wider neighbourhood for a frontier, but they still take
+	# the nearest one: greedy beats a forced cross-map march.
+	var cap: int = ranger_search_radius if h.hero_class == "ranger" \
+		else hero_search_radius
+	var spot := _explore_frontier_target(h.tile(), cap)
+	if spot.x >= 0:
+		return spot
+	# Even a wide local read can come up empty in a heavily charted pocket;
+	# a ranger still knows the wilds lie somewhere beyond it.
 	if h.hero_class == "ranger":
-		var spot := _explore_frontier_target(h.tile(), true,
-			ranger_search_radius)
-		if spot.x >= 0:
-			return spot
-		# Even a wide local read can come up empty in a heavily charted
-		# pocket; a ranger still knows the wilds lie somewhere beyond it.
-		return _explore_frontier_target(h.tile(), false,
+		return _explore_frontier_target(h.tile(),
 			world.SIZE_X + world.SIZE_Y)
-	return _explore_frontier_target(h.tile())
+	return spot
 
 func _explore_target(from: Vector2i) -> Vector2i:
 	# Back-compat: a posted flag still outranks the frontier for callers that
@@ -4029,14 +4027,15 @@ func _assign_heroes() -> void:
 			a.leisure_left -= 1
 		if a.state != AgentC.IDLE or a.fighting:
 			continue
-		if a.decision_left > 0:
-			a.decision_left -= 1
-			continue
 		# A scout who just charted a frontier tile may press on into the
-		# next patch of wilds instead of turning to something else.
+		# next patch of wilds instead of pausing to choose again. This
+		# comes before the idle beat so ranging reads as one long run.
 		if a.goal_done and a.goal == "explore" \
 				and rng.randf() < hero_explore_continue_chance \
 				and _hero_continue_explore(a):
+			continue
+		if a.decision_left > 0:
+			a.decision_left -= 1
 			continue
 		# A hero who was pulled off a venture (a fight, say) returns to it
 		# rather than rolling a brand-new goal the moment they are free.
@@ -4056,6 +4055,7 @@ func _hero_continue_explore(h) -> bool:
 		return false
 	h.goal_done = false
 	h.goal_target = spot
+	h.decision_left = 0
 	h.assign(spot, AgentC.EXPLORE)
 	return true
 
@@ -4073,7 +4073,11 @@ func _hero_goal_valid(h) -> bool:
 		"explore_bounty":
 			return explore_bounties.has(t)
 		"explore":
-			return t.x >= 0 and not explored_at(t)
+			# Once committed, the trip is the lesson. The hero's own eyes
+			# chart the frontier tile as they close in, so treating a
+			# newly-charted target as a stale goal would cancel nearly
+			# every ranging before it paid out. Let them arrive and finish.
+			return t.x >= 0
 		"treasure":
 			return loot_piles.has(t)
 		"hunt":
@@ -4191,11 +4195,7 @@ func _hero_decide(h) -> void:
 		"carouse":
 			h.assign(_nearest_complete("tavern", from), AgentC.CAROUSE)
 		"explore":
-			if h.hero_class == "ranger":
-				h.assign(_explore_frontier_target(from, true,
-					ranger_search_radius), AgentC.EXPLORE)
-			else:
-				h.assign(_explore_frontier_target(from), AgentC.EXPLORE)
+			h.assign(_hero_frontier_target(h), AgentC.EXPLORE)
 		"explore_bounty":
 			h.assign(_explore_bounty_target(from), AgentC.EXPLORE)
 		"assist":
