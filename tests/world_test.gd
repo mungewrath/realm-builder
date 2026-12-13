@@ -42,6 +42,27 @@ func _initialize() -> void:
 		failed = true
 		print("FAIL: mountain buildable")
 
+	# Mountains must reach the interior too, not only the border ring: else
+	# every mountain-edge den is condemned to the map fringe.
+	var interior_mountain := false
+	for y in range(4, WorldC.SIZE_Y - 4):
+		for x in range(4, WorldC.SIZE_X - 4):
+			if WorldC.get_terrain(Vector2i(x, y)) == 3:
+				interior_mountain = true
+				break
+		if interior_mountain:
+			break
+	if not interior_mountain:
+		failed = true
+		print("FAIL: no interior mountains")
+
+	# The capital's approaches stay open even when an outcrop is near.
+	for y in range(center.y - 8, center.y + 9):
+		for x in range(center.x - 8, center.x + 9):
+			if WorldC.get_terrain(Vector2i(x, y)) == 3:
+				failed = true
+				print("FAIL: mountain crowds the keep at %s" % Vector2i(x, y))
+
 	if WorldC.is_buildable(WorldC.find_terrain(4)):
 		failed = true
 		print("FAIL: swamp buildable")

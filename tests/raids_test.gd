@@ -10,6 +10,7 @@ var failed := false
 
 func _initialize() -> void:
 	_test_dens_spawned()
+	_test_dens_can_squat_anywhere()
 	_test_den_muster_jitter()
 	_test_raid_pacing()
 	_test_goblin_behaviors()
@@ -89,15 +90,47 @@ func _build_farm(sim, spot: Vector2i = Vector2i(-99, -99)) -> Vector2i:
 		_fail("farm never completed at %s" % farm)
 	return farm
 
+func _test_dens_can_squat_anywhere() -> void:
+	# Dens are hill-lovers, not hill-prisoners: with the hill preference
+	# forced off, a lair must still find a reachable patch of wild ground.
+	var sim = _make_sim(111)
+	sim.den_mountain_preference = 0.0
+	for p in sim.dens.keys():
+		sim.dens.erase(p)
+	for _i in 8:
+		var site: Vector2i = sim._pick_goblin_den_site()
+		if site.x < 0:
+			_fail("no wild den site found")
+			return
+		var t: int = sim.world.get_terrain(site)
+		if t == sim.world.MOUNTAIN or t == sim.world.WATER:
+			_fail("wild-preference den squatted on terrain %d" % t)
+			return
+		if Vector2(site).distance_to(Vector2(sim.keep_pos)) < sim.DEN_WILD_MIN:
+			_fail("wild den site too close to the keep")
+			return
+		for b in sim.buildings:
+			if Vector2(b).distance_to(Vector2(site)) < sim.DEN_CIV_CLEARANCE:
+				_fail("wild den site too close to a building")
+				return
+		if sim.find_path(site, sim.keep_pos).is_empty():
+			_fail("wild den site is not reachable")
+			return
+		sim._place_goblin_den(site)
+
 func _test_dens_spawned() -> void:
 	var sim = _make_sim(101)
 	if sim.dens.is_empty():
-		_fail("no dens spawned on mountain edges")
+		_fail("no dens spawned in the wilds")
 		return
 	var foods := {}
 	for p in sim.dens:
-		if sim.world.get_terrain(p) != 3:
-			_fail("den not on mountain at %s" % p)
+		# Dens prefer mountains but may take any wild ground: never water,
+		# never another blocking terrain.
+		var t: int = sim.world.get_terrain(p)
+		if t != sim.world.MOUNTAIN and t != sim.world.GRASS \
+				and t != sim.world.FOREST and t != sim.world.SWAMP:
+			_fail("den on unwalkable terrain at %s" % p)
 		if int(sim.dens[p].level) < 1 or int(sim.dens[p].hp) <= 0:
 			_fail("den at %s has bad level/hp" % p)
 		var food := int(sim.dens[p].food)

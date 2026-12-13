@@ -50,7 +50,7 @@ const EXPLORE_BOUNTY_BLURB := "Blank country beyond the realm's maps. A posted b
 const DEN_INFO := {
 	"goblin_den": {
 		"title": "Goblin Den",
-		"blurb": "A ragged cave mouth in the mountainside. Warbands creep out of it to burn and plunder — but it can be stormed and cleared.",
+		"blurb": "A ragged cave mouth in the hills, or a hidden camp deep in the wilds. Warbands creep out of it to burn and plunder — but it can be stormed and cleared.",
 	},
 	"rabbit_warren": {
 		"title": "Rabbit Warren",

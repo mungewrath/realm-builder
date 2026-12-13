@@ -405,11 +405,12 @@ var tax_deposited := 0
 var keep_trickle := 5
 var keep_trickle_ticks := 60
 
-# M3 — goblins & guards. Dens squat on mountain edges; goblins live there
-# and run weighted-random behavior states (lurk/wander/prowl/forage), while
-# the den overlays a weighted mood (lurk/prowl/forage/raid) on the idle
-# warband. Guards from guardhouses intercept them. All knobs are vars so
-# tests (and later tuning) can adjust them without touching constants.
+# M3 — goblins & guards. Dens prefer mountain edges but will squat anywhere
+# in the wilds; goblins live there and run weighted-random behavior states
+# (lurk/wander/prowl/forage), while the den overlays a weighted mood
+# (lurk/prowl/forage/raid) on the idle warband. Guards from guardhouses
+# intercept them. All knobs are vars so tests (and later tuning) can adjust
+# them without touching constants.
 var dens := {} # tile -> {level, hp, food, gold, intent, intent_left, next_muster}
 var raids_enabled := true
 var den_raid_rest := 80
@@ -422,6 +423,10 @@ var dens_max := 5 * MAP_AREA_SCALE
 var den_respawn_rest := 220
 var den_respawn_rest_left := 0
 var dens_spawned := 0
+# Chance that a new lair takes a mountain shoulder rather than wild ground.
+# Hills are the favourite, but a warband that finds no open shoulder will
+# dig in wherever the realm is far away.
+var den_mountain_preference := 0.7
 var den_hp := 12
 var goblin_hp := 4
 var guard_hp := 6
@@ -448,6 +453,8 @@ const DEN_KINDS := {
 		"title": "Goblin Den",
 		"faction": "goblinkin",
 		"hostile": true,
+		# Preferred squat, not a hard requirement: goblins also take any
+		# reachable wild ground when no hill shoulder is open.
 		"site": "mountain_edge",
 		"spies_as": "A goblin den is spied in the wilds!",
 	},
@@ -1935,44 +1942,70 @@ func _roll_den_food() -> int:
 	return rng.randi_range(DEN_START_FOOD_MIN, DEN_START_FOOD_MAX)
 
 func _spawn_dens() -> void:
-	# Dens squat on mountain edges whose doorstep is actually connected to
-	# the realm — no sealed pockets. Distance is a soft preference rather
-	# than a hard cut: closer edges are somewhat more likely, but the whole
-	# reachable ring stays in play.
-	var pool: Array = _mountain_edge_pool()
+	# Dens prefer mountain shoulders whose doorstep is actually connected to
+	# the realm, but they are not bound to the hills: any reachable patch of
+	# wild ground will do. Preference is a chance, not a hard restriction, so
+	# the realm's lairs ring every approach instead of only the mountain
+	# border.
 	for i in DEN_SEED_COUNT:
-		if pool.is_empty():
+		var p := _pick_goblin_den_site()
+		if p.x < 0:
 			break
-		# Weighted draw: mild proximity bias, long tail.
-		var weights := []
-		var total := 0.0
-		for q in pool:
-			var dist := Vector2(q).distance_to(Vector2(keep_pos))
-			var w := 1.0 / (dist + 80.0)
-			weights.append(w)
-			total += w
-		var roll := rng.randf() * total
-		var acc := 0.0
-		var idx := 0
-		for j in weights.size():
-			acc += weights[j]
-			if roll <= acc:
-				idx = j
-				break
-		var p: Vector2i = pool.pop_at(idx)
-		dens[p] = {
-			"kind": "goblin_den",
-			"level": 1,
-			"hp": den_hp,
-			"max_hp": den_hp,
-			"food": _roll_den_food(),
-			"gold": 0,
-			"intent": "lurk",
-			"intent_left": 30 + rng.randi_range(0, 40),
-			"next_muster": _den_muster_wait(),
-		}
+		_place_goblin_den(p)
 	# The wilds do not refill instantly after a clearing.
 	den_respawn_rest_left = den_respawn_rest
+
+func _pick_goblin_den_site() -> Vector2i:
+	# Favour the hills, then fall back to any wild ground. A broken shoulder
+	# is still the most goblin-like squat, but the whole wilds are fair game.
+	if rng.randf() < den_mountain_preference:
+		var hill := _mountain_edge_site()
+		if hill.x >= 0:
+			return hill
+	var wild := _wild_ground_site()
+	if wild.x >= 0:
+		return wild
+	return _mountain_edge_site()
+
+func _wild_ground_site(min_keep := DEN_WILD_MIN,
+		clearance := DEN_CIV_CLEARANCE, attempts := 160) -> Vector2i:
+	# Any reachable wild tile (grass, woods, or marsh) away from the realm,
+	# clear of buildings and works, and not already a lair.
+	for _i in attempts:
+		var p := Vector2i(
+			rng.randi_range(2, world.SIZE_X - 3),
+			rng.randi_range(2, world.SIZE_Y - 3))
+		var t: int = world.get_terrain(p)
+		if t != world.GRASS and t != world.FOREST and t != world.SWAMP:
+			continue
+		if dens.has(p) or building_origin_at(p).x >= 0 or terrain_works.has(p):
+			continue
+		if Vector2(p).distance_to(Vector2(keep_pos)) < min_keep:
+			continue
+		var near_civ := false
+		for b in buildings:
+			if Vector2(b).distance_to(Vector2(p)) < clearance:
+				near_civ = true
+				break
+		if near_civ:
+			continue
+		if find_path(p, keep_pos).is_empty():
+			continue
+		return p
+	return Vector2i(-1, -1)
+
+func _place_goblin_den(p: Vector2i) -> void:
+	dens[p] = {
+		"kind": "goblin_den",
+		"level": 1,
+		"hp": den_hp,
+		"max_hp": den_hp,
+		"food": _roll_den_food(),
+		"gold": 0,
+		"intent": "lurk",
+		"intent_left": 30 + rng.randi_range(0, 40),
+		"next_muster": _den_muster_wait(),
+	}
 
 func _den_respawn_tick() -> void:
 	# Goblin lairs refill on their own clock; other dens (wild ecology) do
@@ -2002,69 +2035,23 @@ func _count_hostile_dens() -> int:
 
 func _try_spawn_den() -> bool:
 	# The wild regrows lairs from time to time, but shy of civilization:
-	# a site must sit far from the keep and clear of every building, and
-	# wilder ground (deep forest nearby) is the likeliest cradle.
+	# a site must sit far from the keep and clear of every building. Hills
+	# are the favourite cradle; wild ground is the fallback.
 	if rng.randf() > DEN_SPAWN_CHANCE:
 		return false
-	var edges := _reachable_mountain_edges()
-	if edges.is_empty():
+	var pick := _pick_goblin_den_site()
+	if pick.x < 0:
 		return false
-	var candidates := []
-	# Sample the shoulders rather than scanning every one: the wild only
-	# needs a fair site, and a big map can offer hundreds of edges.
-	for _i in mini(edges.size(), 32):
-		var entry: Array = edges[rng.randi_range(0, edges.size() - 1)]
-		var s: Vector2i = entry[0]
-		var door: Vector2i = entry[1]
-		if dens.has(s):
-			continue
-		if Vector2(door).distance_to(Vector2(keep_pos)) < DEN_WILD_MIN:
-			continue
-		var near_civ := false
-		for p in buildings:
-			if Vector2(p).distance_to(Vector2(door)) < DEN_CIV_CLEARANCE:
-				near_civ = true
-				break
-		if near_civ:
-			continue
-		var forest := 0
-		for dy in range(-6, 7):
-			for dx in range(-6, 7):
-				var q: Vector2i = door + Vector2i(dx, dy)
-				if world.in_bounds(q) and world.get_terrain(q) == world.FOREST:
-					forest += 1
-		candidates.append([s, 1 + forest])
-	if candidates.is_empty():
-		return false
-	var total := 0
-	for c in candidates:
-		total += int(c[1])
-	var r := rng.randi_range(1, total)
-	var pick: Vector2i = candidates[0][0]
-	for c in candidates:
-		r -= int(c[1])
-		if r <= 0:
-			pick = c[0]
-			break
-	dens[pick] = {
-		"kind": "goblin_den",
-		"level": 1,
-		"hp": den_hp,
-		"max_hp": den_hp,
-		"food": _roll_den_food(),
-		"gold": 0,
-		"intent": "lurk",
-		"intent_left": 30 + rng.randi_range(0, 40),
-		"next_muster": _den_muster_wait(),
-	}
+	_place_goblin_den(pick)
 	dens_spawned += 1
 	den_respawn_rest_left = den_respawn_rest + rng.randi_range(0, 180)
 	last_event = "A new goblin den stirs in the wilds!"
 	return true
 
 func den_doorstep(den: Vector2i, from: Vector2i) -> Vector2i:
-	# Dens sit on (unwalkable) mountain; agents rally on the nearest walkable
-	# neighbour instead.
+	# Agents rally on a walkable neighbour of the lair: mountain dens have no
+	# walkable tile of their own, and keeping besiegers off even a wild den's
+	# tile lets them ring it properly.
 	var best := den
 	var best_d := INF
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:

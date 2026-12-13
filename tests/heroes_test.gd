@@ -170,8 +170,19 @@ func _test_incentive_snapshot() -> void:
 	# environment and assert exact scores per class.
 	var sim = _make_sim(223)
 	sim.raids_enabled = false
-	_only_den(sim)
-	var den: Vector2i = sim.dens.keys()[0]
+	# Pin the lair at a known distance: bounty scores discount the trip, so
+	# the snapshot must not ride on whichever den happened to spawn first.
+	for p in sim.dens.keys():
+		sim.dens.erase(p)
+	var den := Vector2i(-1, -1)
+	for p in sim._mountain_edge_pool():
+		if Vector2(p).distance_to(Vector2(sim.keep_pos)) >= 64.0:
+			den = p
+			break
+	if den.x < 0:
+		_fail("no distant hill shoulder for the incentive snapshot")
+		return
+	sim._place_goblin_den(den)
 	sim.bounties[den] = {"reward": sim.BOUNTY_FEE - sim.BOUNTY_OVERHEAD}
 	sim.loot_piles[sim.keep_pos + Vector2i(3, 3)] = 10
 	sim.gold = 200

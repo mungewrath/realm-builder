@@ -18,6 +18,12 @@ const FOREST_BLOBS := 9 * MAP_SCALE * MAP_SCALE
 const FOREST_BLOB_SIZE := 48
 const SWAMP_BLOBS := 9 * MAP_SCALE * MAP_SCALE
 const SWAMP_BLOB_SIZE := 48
+# Scattered stony outcrops break up the open land so mountain-edge lairs are
+# not condemned to the map's outer ring. They stay small and low, unlike the
+# forest and marsh regions.
+const MOUNTAIN_BLOBS := 8 * MAP_SCALE
+const MOUNTAIN_BLOB_SIZE := 16
+const MOUNTAIN_BLOB_RADIUS := 4.5
 
 const DIRS_ALL := [
 	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
@@ -54,13 +60,22 @@ func generate(seed_value: int) -> void:
 	var blobs: Array = []
 	_seed_blobs(blobs, FOREST, FOREST_BLOBS, FOREST_BLOB_SIZE)
 	_seed_blobs(blobs, SWAMP, SWAMP_BLOBS, SWAMP_BLOB_SIZE)
+	_seed_blobs(blobs, MOUNTAIN, MOUNTAIN_BLOBS, MOUNTAIN_BLOB_SIZE, MOUNTAIN_BLOB_RADIUS)
 	_grow_blobs(blobs)
 	for x in range(SIZE_X / 2 - 2, SIZE_X / 2 + 3):
 		for y in range(SIZE_Y / 2 - 2, SIZE_Y / 2 + 3):
 			set_terrain(Vector2i(x, y), GRASS)
+	# Keep the capital's approaches open: an outcrop may not crowd the keep
+	# or the ground its first fields and houses need.
+	for x in range(SIZE_X / 2 - 8, SIZE_X / 2 + 9):
+		for y in range(SIZE_Y / 2 - 8, SIZE_Y / 2 + 9):
+			var p := Vector2i(x, y)
+			if get_terrain(p) == MOUNTAIN:
+				set_terrain(p, GRASS)
 	version += 1
 
-func _seed_blobs(blobs: Array, terrain: int, count: int, size: int) -> void:
+func _seed_blobs(blobs: Array, terrain: int, count: int, size: int,
+		radius := 10.0) -> void:
 	var centers: Array = []
 	for i in count:
 		var c := Vector2i(-1, -1)
@@ -80,7 +95,8 @@ func _seed_blobs(blobs: Array, terrain: int, count: int, size: int) -> void:
 			continue
 		centers.append(c)
 		set_terrain(c, terrain)
-		blobs.append({"terrain": terrain, "size": size, "center": c, "cells": [c]})
+		blobs.append({"terrain": terrain, "size": size, "center": c,
+			"cells": [c], "radius": radius})
 
 func _grow_blobs(blobs: Array) -> void:
 	# Eden-style growth: expand each blob from its own frontier, one cell
@@ -100,7 +116,7 @@ func _grow_blobs(blobs: Array) -> void:
 				var p := base + d
 				if not in_bounds(p) or get_terrain(p) != GRASS:
 					continue
-				if Vector2(p).distance_to(Vector2(b.center)) > 10.0:
+				if Vector2(p).distance_to(Vector2(b.center)) > float(b.get("radius", 10.0)):
 					continue
 				set_terrain(p, int(b.terrain))
 				b.cells.append(p)
