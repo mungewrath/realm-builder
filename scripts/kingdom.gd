@@ -3050,6 +3050,49 @@ func _hunt_target(a) -> Vector2i:
 			return farm
 	return Vector2i(-1, -1)
 
+func _predator_live_prey(a):
+	# Predators prey on wildlife, goblins, or people, whichever is closest.
+	var best = null
+	var best_d := INF
+	for e in agents:
+		if e == a or e.hp <= 0 or _removals.has(e):
+			continue
+		var edible := false
+		if e.kind == "creature" and e.species != a.species:
+			edible = true
+		elif e.kind == "goblin" or e.kind == "bandit":
+			edible = true
+		elif e.kind == "peasant" and e.kingdom_owned:
+			edible = true
+		elif e.kind == "hero" and e.kingdom_owned:
+			edible = true
+		elif e.kind == "guard":
+			edible = true
+		if not edible:
+			continue
+		var d := Vector2(e.tile()).distance_squared_to(Vector2(a.tile()))
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+func _predator_hunt_pick(a):
+	var den_target := _hunt_target(a)
+	var live = _predator_live_prey(a)
+	var den_d := INF
+	var live_d := INF
+	if den_target.x >= 0:
+		den_d = Vector2(den_target).distance_squared_to(Vector2(a.tile()))
+	if live != null:
+		live_d = Vector2(live.tile()).distance_squared_to(Vector2(a.tile()))
+	if live != null and live_d <= den_d:
+		return {"kind": "live", "target": live}
+	if den_target.x >= 0:
+		return {"kind": "den", "target": den_target}
+	if live != null:
+		return {"kind": "live", "target": live}
+	return null
+
 func hunt_strike(p: Vector2i, hunter) -> void:
 	# The predator takes what it can from its prey's larder — or, when the
 	# wild prey is gone, strips a farm's stores (no torch, no raze: the
@@ -3060,10 +3103,50 @@ func hunt_strike(p: Vector2i, hunter) -> void:
 		dens[p].food = int(dens[p].food) - taken
 	elif buildings.has(p) and buildings[p].complete:
 		taken = FARM_PLUNDER
-		last_event = "Wolves strip a farm's stores in the night!"
+		last_event = "%s strip a farm's stores in the night!" % _species_title(hunter.species)
 	hunts_made += 1
 	hunter.carrying = taken
 	hunter.loot_kind = "food"
+
+func _species_title(species: String) -> String:
+	match species:
+		"wolf":
+			return "Wolves"
+		"owlbear":
+			return "Owlbears"
+		"spider":
+			return "Giant spiders"
+		_:
+			return species.capitalize() + "s"
+
+func _predator_claim_kill(target) -> void:
+	# A predator that brought down live prey hauls the carcass home for food.
+	if target == null:
+		return
+	var best = null
+	var best_d := INF
+	for a in agents:
+		if a.kind != "creature" or _removals.has(a) or a.hp <= 0:
+			continue
+		if not _is_predator_creature(a):
+			continue
+		if a.purpose != AgentC.HUNT:
+			continue
+		if a.target_agent != target and not a.adjacent_to(target.tile()):
+			continue
+		var d := Vector2(a.tile()).distance_squared_to(Vector2(target.tile()))
+		if d < best_d:
+			best_d = d
+			best = a
+	if best == null:
+		return
+	best.carrying = CREATURE_STATS[best.species].carry
+	best.loot_kind = "food"
+	best.target_agent = null
+	best.state = AgentC.RETURNING
+	best.purpose = AgentC.HUNT
+	best.path = find_path(best.tile(), best.home)
+	hunts_made += 1
 
 func _wild_creatures_tick() -> void:
 	# Beasts idle on alternating ticks; their state clocks still count real
@@ -3072,6 +3155,29 @@ func _wild_creatures_tick() -> void:
 		return
 	for a in agents:
 		if a.kind != "creature":
+			continue
+		if a.hp <= 0 or _removals.has(a):
+			continue
+		# A predator with live prey keeps tracking it until combat resolves
+		# the kill; it does not wander off or re-roll while the chase is on.
+		if a.purpose == AgentC.HUNT and a.target_agent != null:
+			var quarry = a.target_agent
+			if quarry == null or _removals.has(quarry) or quarry.hp <= 0 \
+					or not _creature_prey_target(a, quarry):
+				a.target_agent = null
+				a.state = AgentC.IDLE
+				a.purpose = ""
+				a.path = []
+				a.behavior_left = 0
+			elif a.adjacent_to(quarry.tile()):
+				# In striking range: hold and let combat land the kill.
+				a.state = AgentC.IDLE
+				a.path = []
+			else:
+				if quarry.tile() != a.target or a.path.is_empty():
+					a.target = quarry.tile()
+					a.path = find_path(a.tile(), a.target)
+				a.state = AgentC.TO_TARGET
 			continue
 		if a.state != AgentC.IDLE:
 			continue
@@ -3102,26 +3208,38 @@ func _roll_creature_behavior(a) -> void:
 				a.behavior = "lurk"
 				a.behavior_left = 10 + rng.randi_range(0, 20)
 		return
-	# Predators: hunt when the larder runs low; a starving pack sends both
-	# its hunters out at once. Otherwise prowl lazily around the den. No
-	# grazing — meat does not grow on bushes; a predator's larder only grows
-	# by hunting.
+	# Predators: hunt when hungry, and also opportunistically when prey is
+	# close. They prey on wildlife, goblins, or people, whichever is closest.
 	var food := int(den.get("food", 0))
-	if food <= PREDATOR_HUNGRY_FOOD:
-		var max_hunters := 2 if food <= PREDATOR_STARVING_FOOD else 1
-		if _hunters_out(a.home) < max_hunters:
-			var prey := _hunt_target(a)
-			if prey.x >= 0:
-				a.assign(prey, AgentC.HUNT)
+	var max_hunters := 1
+	if food <= PREDATOR_STARVING_FOOD:
+		max_hunters = 2
+	elif food <= PREDATOR_HUNGRY_FOOD:
+		max_hunters = 1
+	else:
+		max_hunters = 1
+	var want_hunt := food <= PREDATOR_HUNGRY_FOOD
+	if not want_hunt:
+		# Opportunistic: take a nearby target sometimes even when fed.
+		want_hunt = rng.randi_range(0, 100) < 35
+	if want_hunt and _hunters_out(a.home) < max_hunters:
+		var pick = _predator_hunt_pick(a)
+		if pick != null:
+			if pick.kind == "live":
+				a.chase(pick.target)
+				a.purpose = AgentC.HUNT
 				a.behavior_left = 80
-				return
-	var roll := _weighted_intent({"lurk": 60, "wander": 40})
+			else:
+				a.assign(pick.target, AgentC.HUNT)
+				a.behavior_left = 80
+			return
+	var roll := _weighted_intent({"lurk": 45, "wander": 55})
 	if roll == "lurk":
 		a.behavior = "lurk"
-		a.behavior_left = 20 + rng.randi_range(0, 30)
+		a.behavior_left = 15 + rng.randi_range(0, 20)
 	else:
 		a.assign(_wilds_spot(a.home, 6, a.tile()), AgentC.WANDER)
-		a.behavior_left = 20 + rng.randi_range(0, 20)
+		a.behavior_left = 15 + rng.randi_range(0, 20)
 
 func _graze_spot(den_pos: Vector2i) -> Vector2i:
 	# Meadow browse: prefer open grass near the den, settle for any open
@@ -4544,6 +4662,26 @@ func hero_hunt(h) -> void:
 	var den: Dictionary = dens.get(h.target, {})
 	if not den.is_empty() and DEN_KINDS[den.get("kind", "")].role == "prey":
 		den.food = maxi(0, int(den.food) - 2)
+		# Hunting thins the lair itself: take down a beast when game is scarce,
+		# and clear the den when no animals remain.
+		var occupants := []
+		for a in agents:
+			if a.kind == "creature" and a.home == h.target and not _removals.has(a):
+				occupants.append(a)
+		if not occupants.is_empty() and (int(den.food) <= 0 or occupants.size() > 1):
+			var victim = occupants[rng.randi_range(0, occupants.size() - 1)]
+			victim.hp = 0
+			if not _removals.has(victim):
+				_removals.append(victim)
+		if int(den.food) <= 0:
+			var any_left := false
+			for a in agents:
+				if a.kind == "creature" and a.home == h.target and not _removals.has(a):
+					any_left = true
+					break
+			if not any_left:
+				_clear_den(h.target)
+				last_event = "The %s hunts the %s to ruin" % [HERO_CLASSES[h.hero_class].title, DEN_KINDS[den.get("kind", "rabbit_warren")].title.to_lower()]
 		hero_activity_xp(h, "hunt")
 	h.fatigue += 1
 	h.leisure_left = hero_leisure_cooldown
@@ -4597,24 +4735,61 @@ func _is_defender_agent(a) -> bool:
 		return a.kingdom_owned
 	return a.kind == "undead" and a.undead_side == "ally"
 
+func _is_predator_creature(a) -> bool:
+	if a.kind != "creature":
+		return false
+	var row: Dictionary = DEN_KINDS.get(dens.get(a.home, {}).get("kind", ""), {})
+	return row.get("role", "") == "predator"
+
+func _creature_prey_target(a, other) -> bool:
+	# Predators prey on wildlife, goblins, or people, whichever is closest.
+	if not _is_predator_creature(a) or other == a or other.hp <= 0 or _removals.has(other):
+		return false
+	if other.kind == "creature":
+		return other.species != a.species
+	if other.kind == "goblin" or other.kind == "bandit":
+		return true
+	if other.kind == "peasant":
+		return other.kingdom_owned
+	if other.kind == "hero":
+		return other.kingdom_owned
+	if other.kind == "guard":
+		return true
+	return other.kind == "rat"
+
+func _predator_attacks(pred, other) -> bool:
+	# A predator only strikes the prey it set out to hunt, or something that
+	# just attacked it. Standing near a wolf is not a death sentence.
+	if other == pred.last_attacker:
+		return true
+	if pred.purpose != AgentC.HUNT or pred.target_agent == null:
+		return false
+	return pred.target_agent == other and _creature_prey_target(pred, other)
+
 func adjacent_foes(a) -> int:
 	# Foes that make a fighter hold ground: the realm's defenders hem the
 	# wild's raiders in, and every hostile thing hems the defenders in.
+	# Predators also lock with whatever they are preying on.
 	var n := 0
 	var a_hostile := _is_hostile_agent(a)
 	var a_defender := _is_defender_agent(a)
-	if not a_hostile and not a_defender:
-		return 0
+	var a_pred := _is_predator_creature(a)
 	for other in agents:
-		if other == a:
+		if other == a or not other.adjacent_to(a.tile()):
 			continue
 		if a_hostile and (_is_defender_agent(other) \
 				or (other.kingdom_owned and other.kind == "peasant" \
-					and not _committed_to_raid(a))) \
-				and other.adjacent_to(a.tile()):
+					and not _committed_to_raid(a)) \
+				or other == a.last_attacker):
 			n += 1
-		elif a_defender and _is_hostile_agent(other) \
-				and other.adjacent_to(a.tile()):
+		elif a_defender and (_is_hostile_agent(other) or _creature_prey_target(other, a) \
+				or other == a.last_attacker):
+			n += 1
+		elif a_pred and _predator_attacks(a, other):
+			n += 1
+		elif a.kind == "creature" and not a_pred and _creature_prey_target(other, a):
+			n += 1
+		elif a.kind == "peasant" and a.kingdom_owned and _creature_prey_target(other, a):
 			n += 1
 	return n
 
@@ -4668,6 +4843,7 @@ func _combat_step() -> void:
 	combat_feedback.clear()
 	var hostiles := []
 	var defenders := []
+	var predators := []
 	for a in agents:
 		if a.hp <= 0 or _removals.has(a):
 			continue
@@ -4675,6 +4851,8 @@ func _combat_step() -> void:
 			hostiles.append(a)
 		elif _is_defender_agent(a):
 			defenders.append(a)
+		elif _is_predator_creature(a):
+			predators.append(a)
 	# Spatial bucketing keeps the adjacency checks from becoming O(n^2).
 	var by_tile := {}
 	for a in agents:
@@ -4692,10 +4870,11 @@ func _combat_step() -> void:
 		return out
 	# Resolve every blow together, so a kill mid-step does not rob a later
 	# attacker of their swing.
-	var pending := {} # target -> {"damage": int, "hitters": Array}
-	for a in hostiles + defenders:
+	var pending := {} # target -> {"damage": int, "hitters": Array, "attackers": Array}
+	for a in hostiles + defenders + predators:
 		var dt: Vector2i = a.tile()
 		var a_hostile: bool = _is_hostile_agent(a)
+		var a_pred: bool = _is_predator_creature(a)
 		var candidates := []
 		for bucket in tiles_for.call(dt):
 			for other in bucket:
@@ -4703,15 +4882,24 @@ func _combat_step() -> void:
 						or not a.adjacent_to(other.tile()):
 					continue
 				if a_hostile:
+					# Goblins and other raiders fight back when something
+					# (a wolf, say) has just struck them.
 					if _is_defender_agent(other) \
 							or (other.kingdom_owned and other.kind == "peasant" \
-								and not _committed_to_raid(a)):
+								and not _committed_to_raid(a)) \
+							or other == a.last_attacker:
 						candidates.append(other)
-				elif _is_hostile_agent(other):
+				elif a_pred:
+					# Predators strike only their chosen quarry or whoever
+					# attacked them — never whatever merely stands nearby.
+					if _predator_attacks(a, other):
+						candidates.append(other)
+				elif _is_hostile_agent(other) or _creature_prey_target(other, a) \
+						or other == a.last_attacker:
 					candidates.append(other)
 		if candidates.is_empty():
 			continue
-		if a_hostile:
+		if a_hostile or a_pred:
 			if a.state != AgentC.FLEEING:
 				a.fighting = true
 				a.behavior_left = 0
@@ -4743,6 +4931,9 @@ func _combat_step() -> void:
 			if rng.randf() < guard_accuracy(a):
 				damage = maxi(1, guard_melee_damage(a))
 				hit = true
+		elif a_pred:
+			damage = maxi(1, monster_melee_damage(a))
+			hit = true
 		else:
 			if rng.randf() < hero_accuracy(a):
 				damage = maxi(1, hero_melee_damage(a))
@@ -4753,19 +4944,25 @@ func _combat_step() -> void:
 		var side := "foe" if a_hostile else "realm"
 		_combat_feedback(target.tile(), "hit", damage, side)
 		if not pending.has(target):
-			pending[target] = {"damage": 0, "hitters": []}
+			pending[target] = {"damage": 0, "hitters": [], "attackers": []}
 		pending[target].damage = int(pending[target].damage) + damage
+		pending[target].attackers.append(a)
 		if a.kind == "hero":
 			pending[target].hitters.append(a)
 	for target in pending:
 		var total: int = int(pending[target].damage)
 		if total <= 0 or target.hp <= 0:
 			continue
+		# Remember who hit us so creatures and raiders can strike back even
+		# when they did not choose the fight themselves.
+		for attacker in pending[target].attackers:
+			target.last_attacker = attacker
 		var wounded: bool = target.hp > 0
 		target.hurt(total)
 		if wounded and target.hp <= 0:
 			for h in pending[target].hitters:
 				_hero_gain_xp(h, 1)
+			_predator_claim_kill(target)
 	for p in dens.duplicate():
 		var den: Dictionary = dens[p]
 		if not is_hostile_den(p) and not bounties.has(p):
@@ -4852,7 +5049,7 @@ func _reap() -> void:
 		if a.hp <= 0 and (a.kind == "guard" or a.kind == "goblin" \
 				or a.kind == "bandit" or a.kind == "hero" \
 				or a.kind == "undead" or a.kind == "rat" \
-				or a.kind == "peasant") \
+				or a.kind == "peasant" or a.kind == "creature") \
 				and not _removals.has(a):
 			_removals.append(a)
 			match a.kind:
@@ -4892,6 +5089,8 @@ func _reap() -> void:
 						undead_destroyed += 1
 				"rat":
 					rats_destroyed += 1
+				"creature":
+					pass
 	if guard_fell:
 		last_event = "A guard fell in battle!"
 	elif fallen_hero_class != "":
@@ -4899,6 +5098,9 @@ func _reap() -> void:
 	elif peasant_fell:
 		last_event = "A peasant was slain by raiders!"
 	for x in _removals:
+		for a in agents:
+			if a.last_attacker == x:
+				a.last_attacker = null
 		agents.erase(x)
 	_removals.clear()
 

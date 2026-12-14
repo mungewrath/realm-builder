@@ -14,12 +14,16 @@ func _initialize() -> void:
 	_test_wolf_hunt_chain()
 	_test_predator_appetite()
 	_test_spider_chain()
+	_test_predator_prey_on_nearest()
+	_test_predator_restraint()
+	_test_goblin_retaliates()
 	_test_wolf_migration()
 	_test_starvation()
 	_test_prey_migration()
 	_test_gating()
 	_test_wild_bounty_clear()
 	_test_hero_gating()
+	_test_hero_hunt_clears_den()
 	_test_creatures_reveal_nothing()
 	_test_fog_discovery()
 	_test_long_run()
@@ -201,6 +205,7 @@ func _test_spider_chain() -> void:
 	var sim = _make_sim(309)
 	_quiet_wilds(sim)
 	sim.den_muster_ticks = 100000 # no new goblins during the window
+	sim.den_migrate_ticks = 100000 # the nest must not wander off mid-test
 	var gobs: Array = _dens_of_kind(sim, "goblin_den")
 	if gobs.is_empty():
 		_fail("no goblin den to prey on")
@@ -245,6 +250,11 @@ func _test_spider_chain() -> void:
 	sim._place_wild_den("spider_den", site)
 	var nest: Vector2i = site
 	sim.dens[nest].food = 1
+	# Live prey elsewhere would tempt the spider off the staged den chain;
+	# leave only the nest's own spider so it must raid the goblin stores.
+	for a in sim.agents.duplicate():
+		if a.kind == "creature" and a.home != nest:
+			sim.agents.erase(a)
 	var saw_hunt := false
 	for i in 400:
 		sim.update()
@@ -252,13 +262,13 @@ func _test_spider_chain() -> void:
 			if a.kind == "creature" and a.purpose == "hunt":
 				saw_hunt = true
 		# Wait out the whole round trip: the strike alone is not supper.
-		if int(sim.dens[nest].food) > 1:
+		if sim.dens.has(nest) and int(sim.dens[nest].food) > 1:
 			break
 	if not saw_hunt:
 		_fail("spider never stalked the goblin den")
-	if int(sim.dens[gd].food) >= 8:
+	if sim.dens.has(gd) and int(sim.dens[gd].food) >= 8:
 		_fail("goblin den's stores never raided by the spider")
-	if int(sim.dens[nest].food) <= 1:
+	if sim.dens.has(nest) and int(sim.dens[nest].food) <= 1:
 		_fail("the snared supper never fed the spider nest")
 
 func _test_wolf_migration() -> void:
@@ -275,6 +285,13 @@ func _test_wolf_migration() -> void:
 		_fail("no wolf den for migration test")
 		return
 	var wd: Vector2i = wolves[0]
+	# The staged fallback only holds if there is no live prey left to chase:
+	# clear rival creatures and raiders so the pack must turn to farm stores.
+	for a in sim.agents.duplicate():
+		if a.kind == "goblin" or a.kind == "bandit":
+			sim.agents.erase(a)
+		elif a.kind == "creature" and a.home != wd:
+			sim.agents.erase(a)
 	sim.build_at("farm", sim.keep_pos + Vector2i(1, 1))
 	for i in 80:
 		sim.update()
@@ -473,6 +490,165 @@ func _test_hero_gating() -> void:
 				% [scores["smite"], expected])
 	elif not _dens_of_kind(sim, "goblin_den").is_empty():
 		_fail("smite option missing though dens of evil exist")
+
+func _test_predator_prey_on_nearest() -> void:
+	# Wolves prey on wildlife, goblins, or people, whichever is closest.
+	var sim = _make_sim(351)
+	_quiet_wilds(sim)
+	var wolves: Array = _dens_of_kind(sim, "wolf_den")
+	if wolves.is_empty():
+		_fail("no wolf den for predator prey test")
+		return
+	var wd: Vector2i = wolves[0]
+	sim.dens[wd].food = 0
+	# Remove other creatures/goblins noise.
+	for a in sim.agents.duplicate():
+		if a.kind == "goblin" or (a.kind == "creature" and a.home != wd):
+			sim.agents.erase(a)
+	# Place a peasant very close and a rabbit den far away.
+	var wolf = null
+	for a in _creatures(sim):
+		if a.home == wd and a.species == "wolf":
+			wolf = a
+			break
+	if wolf == null:
+		_fail("no wolf for predator prey test")
+		return
+	var peasant = load("res://scripts/agents.gd").new()
+	peasant.setup(sim, "peasant", wolf.tile() + Vector2i(1, 0))
+	peasant.home = sim.keep_pos
+	sim.agents.append(peasant)
+	sim._roll_creature_behavior(wolf)
+	if wolf.purpose != "hunt":
+		_fail("hungry wolf did not hunt when prey nearby")
+		return
+	if wolf.target_agent != peasant:
+		_fail("wolf did not pick closest live prey (person)")
+		return
+	# Bandits are people too: a nearby outlaw is fair game for a hungry pack.
+	sim.agents.erase(peasant)
+	var AgentC = load("res://scripts/agents.gd")
+	var bandit = AgentC.new()
+	bandit.setup(sim, "bandit", wolf.tile() + Vector2i(0, 1))
+	bandit.home = Vector2i(-1, -1)
+	sim.agents.append(bandit)
+	wolf.purpose = ""
+	wolf.target_agent = null
+	wolf.state = AgentC.IDLE
+	sim._roll_creature_behavior(wolf)
+	if wolf.purpose != "hunt" or wolf.target_agent != bandit:
+		_fail("wolf did not pick a nearby bandit as prey")
+
+func _test_predator_restraint() -> void:
+	# A predator bites only the quarry it is hunting (or something that hit
+	# it), never whatever merely happens to stand beside it.
+	var sim = _make_sim(355)
+	_quiet_wilds(sim)
+	sim.agents.clear()
+	var wolves: Array = _dens_of_kind(sim, "wolf_den")
+	if wolves.is_empty():
+		_fail("no wolf den for restraint test")
+		return
+	var wd: Vector2i = wolves[0]
+	var AgentC = load("res://scripts/agents.gd")
+	var wolf = AgentC.new()
+	wolf.species = "wolf"
+	wolf.setup(sim, "creature", wd)
+	wolf.home = wd
+	var rabbit = AgentC.new()
+	rabbit.species = "rabbit"
+	rabbit.setup(sim, "creature", wd + Vector2i(1, 0))
+	rabbit.home = wd
+	sim.agents.append(wolf)
+	sim.agents.append(rabbit)
+	wolf.purpose = ""
+	wolf.target_agent = null
+	var hp0: int = rabbit.hp
+	for i in 10:
+		sim._combat_step()
+	if rabbit.hp < hp0:
+		_fail("idle predator struck nearby prey")
+	wolf.purpose = AgentC.HUNT
+	wolf.target_agent = rabbit
+	var struck := false
+	for i in 20:
+		sim._combat_step()
+		if rabbit.hp <= 0 or sim._removals.has(rabbit):
+			struck = true
+			break
+	if not struck:
+		_fail("hunting predator never struck its quarry")
+
+func _test_goblin_retaliates() -> void:
+	# Goblins do not start fights with beasts, but they fight back once a
+	# wolf or owlbear has struck them.
+	var sim = _make_sim(357)
+	_quiet_wilds(sim)
+	sim.agents.clear()
+	var wolves: Array = _dens_of_kind(sim, "wolf_den")
+	if wolves.is_empty():
+		_fail("no wolf den for retaliation test")
+		return
+	var wd: Vector2i = wolves[0]
+	var AgentC = load("res://scripts/agents.gd")
+	var wolf = AgentC.new()
+	wolf.species = "wolf"
+	wolf.setup(sim, "creature", wd)
+	wolf.home = wd
+	var goblin = AgentC.new()
+	goblin.setup(sim, "goblin", wd + Vector2i(1, 0))
+	goblin.home = wd
+	sim.agents.append(wolf)
+	sim.agents.append(goblin)
+	wolf.purpose = AgentC.HUNT
+	wolf.target_agent = goblin
+	var wolf_hp0: int = wolf.hp
+	var retaliated := false
+	for i in 20:
+		sim._combat_step()
+		if wolf.hp < wolf_hp0:
+			retaliated = true
+			break
+	if not retaliated:
+		_fail("goblin never fought back against a predator")
+
+func _test_hero_hunt_clears_den() -> void:
+	# Hunting should meaningfully affect a den and destroy it when no animals remain.
+	var sim = _make_sim(353)
+	_quiet_wilds(sim)
+	var site: Vector2i = sim._wild_den_site("rabbit_warren")
+	if site.x < 0:
+		_fail("no site for hero hunt clear test")
+		return
+	sim._place_wild_den("rabbit_warren", site)
+	sim.dens[site].food = 0
+	# Leave one rabbit.
+	var kept = null
+	for a in sim.agents.duplicate():
+		if a.kind == "creature" and a.home == site:
+			if kept == null:
+				kept = a
+			else:
+				sim.agents.erase(a)
+	if kept == null:
+		_fail("no rabbit to hunt")
+		return
+	var AgentC = load("res://scripts/agents.gd")
+	var h = AgentC.new()
+	h.setup(sim, "hero", site)
+	h.hero_class = "ranger"
+	h.home = sim.keep_pos
+	h.target = site
+	sim.agents.append(h)
+	sim.hero_hunt(h)
+	if sim.dens.has(site):
+		_fail("hero hunt did not destroy empty den")
+	var remains := 0
+	for a in sim.agents:
+		if a.kind == "creature" and a.home == site and not sim._removals.has(a):
+			remains += 1
+	if remains > 0:
+		_fail("hero hunt left animals in destroyed den")
 
 func _test_creatures_reveal_nothing() -> void:
 	# The wild keeps its secrets: wolves and rabbits roam all they like,

@@ -154,7 +154,7 @@ Heroes decide for themselves whether a bounty is worth the trip. A bounty's pull
 
 ## Combat and Threats
 
-Combat is adjacency-based and single-target: each fighter picks one enemy beside them and strikes only that foe. Several defenders can gang up on the same raider, and several raiders can gang up on the same defender, but no blow spills over onto a second target. Guards, heroes, and hostile raiders fight this way; prowling goblins, bandits, and the restless dead will set upon peasants as readily as soldiers, while a warband with a building to raze keeps its eyes on the walls. Defenders can break off when badly hurt; rank-and-file raiders are more likely to flee at the last moment. The dead may leave loot, and heroes gain experience from victories.
+Combat is adjacency-based and single-target: each fighter picks one enemy beside them and strikes only that foe. Several defenders can gang up on the same raider, and several raiders can gang up on the same defender, but no blow spills over onto a second target. Guards, heroes, and hostile raiders fight this way; prowling goblins, bandits, and the restless dead will set upon peasants as readily as soldiers, while a warband with a building to raze keeps its eyes on the walls. Defenders can break off when badly hurt; rank-and-file raiders are more likely to flee at the last moment. Raiders and beasts alike fight back when something has already struck them, even if they would not have picked that fight themselves. The dead may leave loot, and heroes gain experience from victories.
 
 When fighting breaks out, health bars appear over the combatants and lairs under siege. Floating hit and miss marks show each side's blows, and the inspector shows the exact health of any selected fighter or structure. Inspecting one of your heroes also shows an experience bar tracking their progress toward the next level.
 
@@ -168,7 +168,7 @@ When fighting breaks out, health bars appear over the combatants and lairs under
 
 **Hostile undead** rise from graveyards that are not warded. They hunt the living and spoil farms, preferring the fields over other buildings when they can find them. Guards and heroes can put them down.
 
-**Wild creatures** are part of the ecology. Some are prey, some are predators, and some are dangerous only when their territory or food is threatened. You can post a bounty on a wild lair if you want heroes to clear it out.
+**Wild creatures** are part of the ecology. Some are prey, some are predators, and some are dangerous only when their territory or food is threatened. Hungry predators actively hunt the nearest prey they can reach, whether that is wildlife, goblins, bandits, or people, and bring kills back to their lair. A predator strikes only the quarry it is hunting or a creature that has just attacked it; simply standing nearby is not enough to provoke it. You can post a bounty on a wild lair if you want heroes to clear it out.
 
 **Dens and sieges:** hostile lairs can be cleared by heroes or other armed folk standing adjacent and pressing the siege. A cleared den may leave loot and a standing bounty payout. Goblin dens can regrow after a rest, so clearing the same ground twice is normal.
 
@@ -178,10 +178,10 @@ The wilds run their own food chains. Rabbit warrens feed wolves; spiders raid go
 
 - If a lair's larder runs empty for long enough, it migrates toward better ground.
 - If its habitat is destroyed or there is nowhere suitable left, it may starve out and disappear.
-- Predators with no prey may fall back to raiding farm stores.
+- Predators hunt live prey when it is close, choosing the nearest target among wildlife, goblins, bandits, and people, and they also raid prey dens or farm stores for food. They commit to one quarry at a time and do not lash out at every creature beside them.
 - Felling woods or draining marsh can drive out the lairs that depended on that land.
 
-Druids care about this balance; rangers calm predator pressure near farms.
+Heroes who go hunting thin prey populations. A sustained hunt can leave a den with no animals left, destroying it. Druids care about this balance; rangers calm predator pressure near farms.
 
 ### Kobolds and Gnomes
 

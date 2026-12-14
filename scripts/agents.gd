@@ -116,6 +116,9 @@ var leisure_left := 0
 # M7.3: undead allegiance and the loyalty clock of a raised servant.
 var undead_side := "" # "ally" or "hostile"
 var decay_left := 0
+# The last agent that struck this one this step, so a creature only fights
+# back when attacked rather than lashing out at anything nearby.
+var last_attacker = null
 
 func setup(k, kind_value: String, spawn: Vector2i) -> void:
 	kingdom = k
@@ -401,10 +404,16 @@ func _finish_work() -> void:
 				state = IDLE
 				purpose = ""
 			else:
-				# The predator's kill lands in the home den's larder.
-				kingdom.hunt_strike(target, self)
-				state = RETURNING
-				path = kingdom.find_path(tile(), home)
+				# Live prey: close in and let combat resolve the kill. Keep the
+				# quarry and HUNT purpose so the predator only strikes what it
+				# is actually chasing (combat handles the blow).
+				if target_agent != null:
+					state = IDLE
+				else:
+					# The predator's kill lands in the home den's larder.
+					kingdom.hunt_strike(target, self)
+					state = RETURNING
+					path = kingdom.find_path(tile(), home)
 		MUG:
 			# The purse is lifted; the bandit slips back to camp with it.
 			kingdom.bandit_mug(self)
