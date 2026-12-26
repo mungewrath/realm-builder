@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_shortage_churn()
 	_test_minimum_peasant()
 	_test_repair_jobs()
+	_test_flee_thresholds()
 	_test_long_run()
 	print("RESULT: %s" % ["PASS" if not failed else "FAIL"])
 	quit(1 if failed else 0)
@@ -55,7 +56,7 @@ func _test_construction() -> void:
 	if not sim.buildings[p].complete:
 		_fail("house never completed")
 		return
-	if sim.houses != 1 or sim.pop_cap != 8:
+	if sim.houses != 1 or sim.pop_cap != 10:
 		_fail("completion accounting: houses=%d cap=%d" % [sim.houses, sim.pop_cap])
 	if sim.gold != gold_after_build:
 		_fail("completion changed gold")
@@ -203,20 +204,19 @@ func _test_pop_growth() -> void:
 	if not sim.buildings[f1].complete:
 		_fail("farm never completed in growth test")
 		return
-	# Make room: capacity is 4, pop is 5 — drop one villager.
+	# Make room: one farm feeds five, pop is five — drop one villager.
 	sim.agents.pop_back()
 	sim.pop -= 1
 	for i in 400:
 		sim.update()
-	if sim.pop != 4:
+	if sim.pop != 5:
 		_fail("pop should regrow to capacity: %d" % sim.pop)
 	# Overcrowding beyond capacity sheds people slowly, never below 1.
-	sim.agents.pop_back()
-	sim.pop -= 1
+	sim.pop = 6
 	sim.shortage_grace = 5
 	for i in 400:
 		sim.update()
-	if sim.pop < 1 or sim.pop > 4:
+	if sim.pop < 1 or sim.pop > 5:
 		_fail("pop outside capacity bounds under shortage: %d" % sim.pop)
 
 func _test_shortage_churn() -> void:
@@ -331,6 +331,36 @@ func _test_repair_jobs() -> void:
 		_fail("repair tick finished while a hostile stood by")
 	if int(sim.buildings[farm].hp) != before:
 		_fail("repair tick patched a building under threat")
+
+func _test_flee_thresholds() -> void:
+	# Each fighter's breaking point is varied by a stable nerve roll rather
+	# than following one fixed threshold for every monster and hero.
+	var sim = _make_sim(67)
+	var AgentC = load("res://scripts/agents.gd")
+	var goblin = AgentC.new()
+	goblin.setup(sim, "goblin", sim.keep_pos)
+	goblin.home = sim.dens.keys()[0]
+	goblin.flee_nerve = -1.0
+	var monster_low: int = goblin.flee_threshold()
+	goblin.flee_nerve = 1.0
+	var monster_high: int = goblin.flee_threshold()
+	if monster_low == monster_high:
+		_fail("monster flee threshold never varied: %d" % monster_low)
+	var hero = AgentC.new()
+	hero.setup(sim, "hero", sim.keep_pos)
+	hero.hero_class = "warrior"
+	hero.max_hp = 12
+	hero.hp = hero.max_hp
+	hero.flee_nerve = -1.0
+	var hero_low: int = hero.flee_threshold()
+	hero.flee_nerve = 1.0
+	var hero_high: int = hero.flee_threshold()
+	if hero_low >= hero_high:
+		_fail("hero flee threshold did not rise with nerve: %d -> %d" \
+			% [hero_low, hero_high])
+	if hero_low < 1 or hero_high >= hero.max_hp:
+		_fail("hero flee threshold outside healthy bounds: %d..%d" \
+			% [hero_low, hero_high])
 
 func _test_long_run() -> void:
 	var sim = _make_sim(17)

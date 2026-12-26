@@ -4,7 +4,14 @@ extends RefCounted
 # headless; the view only reads pos/state/carrying/hp for drawing.
 
 const SPEED := 3.0 # tiles per tick
-const FLEE_AT := 1 # hp threshold at which a fighter breaks and runs home
+const FLEE_AT := 1 # lowest hp at which a fighter breaks and runs home
+# Fighters do not all lose their nerve at the same point. Each one carries
+# a rolled nerve value that nudges its breaking threshold around the base
+# share of its health, so some run early and some fight to the last breath.
+const HERO_FLEE_BASE := 1.0 / 3.0
+const HERO_FLEE_JITTER := 0.10
+const MONSTER_FLEE_BASE := 0.25
+const MONSTER_FLEE_JITTER := 0.15
 
 const IDLE := "idle"
 const TO_TARGET := "to_target"
@@ -119,11 +126,14 @@ var decay_left := 0
 # The last agent that struck this one this step, so a creature only fights
 # back when attacked rather than lashing out at anything nearby.
 var last_attacker = null
+# A stable per-fighter nerve roll in [-1, 1] used to vary the flee point.
+var flee_nerve := 0.0
 
 func setup(k, kind_value: String, spawn: Vector2i) -> void:
 	kingdom = k
 	kind = kind_value
 	pos = Vector2(spawn) + Vector2(0.5, 0.5)
+	flee_nerve = kingdom.rng.randf_range(-1.0, 1.0)
 	match kind:
 		"goblin":
 			hp = kingdom.goblin_hp
@@ -180,14 +190,25 @@ func flee_to(dest: Vector2i) -> void:
 	state = FLEEING
 	path = kingdom.find_path(tile(), dest)
 
+func flee_threshold() -> int:
+	# Nerve shifts the breaking point around a base share of the fighter's
+	# health: heroes generally fall back when clearly losing, while most
+	# rank-and-file monsters hold out until their last scraps of health.
+	var base := MONSTER_FLEE_BASE
+	var jitter := MONSTER_FLEE_JITTER
+	if kind == "hero":
+		base = HERO_FLEE_BASE
+		jitter = HERO_FLEE_JITTER
+	var fraction: float = maxf(0.0, base + jitter * flee_nerve)
+	var threshold := int(ceil(max_hp * fraction))
+	return clampi(threshold, FLEE_AT, maxi(FLEE_AT, max_hp - 1))
+
 func hurt(n: int) -> void:
 	hp -= n
-	# Fighters break for home before dying: rank-and-file at the last
-	# breath, heroes once they are clearly losing (a third of their health)
-	# — they limp to the tavern, heal, and come back.
-	var break_at := FLEE_AT
-	if kind == "hero":
-		break_at = maxi(1, int(ceil(max_hp / 3.0)))
+	# Fighters break for home before dying: the exact point varies with each
+	# fighter's nerve, so a wounded hero limps to the tavern while raiders
+	# and beasts often run only at the last moment.
+	var break_at := flee_threshold()
 	if hp > 0 and hp <= break_at and state != FLEEING:
 		# Fighters break for home. Heroes fall back to the tavern (or the
 		# keep when there is none) and come back once rested and healed.

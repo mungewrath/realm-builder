@@ -246,9 +246,9 @@ Rogues were dying near-instantly when a warband mobbed them.
 - Heroes swing harder than rank alone: melee weight is level + 1, so a
   fresh hero can carve through a small warband. Den siege damage stays
   level-based, so den-clear pacing is unchanged.
-- Heroes break off before dying: they flee at a third of max hp
-  (rank-and-file still break at the last breath), limp to the tavern,
-  heal, and come back.
+- Heroes break off before dying: each hero's nerve sets a varied breaking
+  point around a third of max hp (rank-and-file still tend to break near
+  the last breath), and they limp to the tavern, heal, and come back.
 - Result: all three classes clear a 3-goblin mob — warrior and paladin
   stand their ground (8/14 and 12/18 hp left), the rogue wipes it and
   retreats at 4/10 to recover.

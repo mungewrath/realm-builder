@@ -41,7 +41,7 @@ func _initialize() -> void:
 	if not _wait_complete(sim, spot, 60):
 		failed = true
 		print("FAIL: house never finished")
-	if sim.houses != 1 or sim.pop_cap != 8:
+	if sim.houses != 1 or sim.pop_cap != 10:
 		failed = true
 		print("FAIL: completion accounting: houses=%d cap=%d" % [sim.houses, sim.pop_cap])
 	if sim.can_build_at(spot):

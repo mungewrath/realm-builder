@@ -63,7 +63,7 @@ func _test_activity_xp_table() -> void:
 		["druid", "protect", 4], # primary
 		["dwarf", "assist", 4], # primary
 		["wizard", "explore", 4], # primary
-		["ranger", "explore", 4], # primary
+		["ranger", "explore", 2], # primary, but a slower study at ranging
 		["ranger", "hunt", 1], # off primary
 		["barbarian", "carouse", 1], # core is bounty
 	]
@@ -100,6 +100,7 @@ func _test_level_curve() -> void:
 func _test_explore_xp() -> void:
 	var AgentC = load("res://scripts/agents.gd")
 	for cls in ["wizard", "ranger"]:
+		var expected := 4 if cls == "wizard" else 2
 		var sim = _make_sim(809, true)
 		# Run the real decision loop: unlike a bare assign(), that sets the
 		# hero's goal, which the goal-validity check inspects each tick.
@@ -126,9 +127,9 @@ func _test_explore_xp() -> void:
 			_fail("%s never finished exploring" % cls)
 		if h.state != "idle":
 			_fail("%s did not settle after exploring" % cls)
-		if h.xp - xp0 != 4:
-			_fail("exploring %s gained %d xp, expected primary 4" \
-				% [cls, h.xp - xp0])
+		if h.xp - xp0 != expected:
+			_fail("exploring %s gained %d xp, expected %d" \
+				% [cls, h.xp - xp0, expected])
 
 func _test_activity_integration() -> void:
 	var AgentC = load("res://scripts/agents.gd")

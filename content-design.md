@@ -63,8 +63,8 @@ Attraction decays with distance, so placement shapes hero movement.
 | id | name | cost | produces | attracts | flags emitted | notes |
 |----|------|------|----------|----------|---------------|-------|
 | castle | Keep | (start) | pop cap +5, tax hub | peasants | defend (wide) | one per map; heroes pray here |
-| farm | Farm | 30g | food +2/tick, tithe 1g (cap 6) | halfling | — | goblins raid these first |
-| house | House | 45g | pop cap +3, tax 1g (cap 15) | peasants | — | from prototype |
+| farm | Farm | 30g | food +2/tick, supports 5 pop, tithe 1g (cap 6) | halfling | — | goblins raid these first |
+| house | House | 45g | pop cap +5, tax 1g (cap 15) | peasants | — | from prototype |
 | market | Market | 150g | gold +1/tick per pop, tax 3g (cap 30) | merchant, rogue (shop) | guard_routes | enables hero shopping |
 | tavern | Tavern | 125g | morale, gossip, tax 2g (cap 20) | bard, rogue, halfling, barbarian | bounty (weak) | heroes gossip: reveals map hints |
 | guardhouse | Guardhouse | 100g | guards x2 (no tax: crown service) | — | defend (radius 6) | patrols clear nearby raider camps |

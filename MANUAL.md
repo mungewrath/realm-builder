@@ -36,7 +36,7 @@ Realm Builder is an indirect kingdom sim. You do not command heroes or choose th
 
 **Taxes** accrue in farms, houses, taverns, and markets. The tax collector visits taxed buildings on a round and carries the proceeds back to the Palace. Uncollected tax waits in the building's purse, so long rounds and unsafe roads matter. Bandits like to ambush laden collectors.
 
-**Farms** define the realm's provisions capacity. Peasants work fields and deliver food to the Palace. A farm with no free farmer, or a cursed field, produces less. Peasants keep working when a raid is sighted; they only break off when danger actually reaches them. Raiders are as willing to fall on the workers as on the walls, and a peasant cut down in the fields is a person lost from the population. **Houses** raise the population ceiling and pay tax.
+**Farms** define the realm's provisions capacity. Peasants work fields and deliver food to the Palace. A farm with no free farmer, or a cursed field, produces less. Peasants keep working when a raid is sighted; they only break off when danger actually reaches them. Raiders are as willing to fall on the workers as on the walls, and a peasant cut down in the fields is a person lost from the population. **Houses** raise the population ceiling and pay tax. A farm and a house each support the same number of souls, so a growing realm needs both together.
 
 **Population growth** needs three things: room under the housing cap, enough farm capacity, and a steady flow of delivered provisions. If the population outgrows its food, people begin to leave slowly rather than the realm collapsing all at once. Population never falls below one, and the crown always keeps at least one peasant on the map so a ruined realm can begin to recover.
 
@@ -120,7 +120,7 @@ You influence heroes through:
 - **Druid** — attracted by herbalist groves. Protects wild lairs, dislikes pollution, and may leave a realm that defiles too much land.
 - **Dwarf Craftsman** — attracted by blacksmiths. Favours assisting the realm and defending it; a steady, practical hero.
 - **Wizard** — attracted by wizard towers. Smites evil and explores; wizards do not buy forged gear.
-- **Ranger** — attracted by ranger huts. A roaming scout who favours exploration above all, with hunting and tending the wild as occasional diversions. The hut's calm keeps predators off nearby farms.
+- **Ranger** — attracted by ranger huts. A roaming scout who favours exploration above all, with hunting and tending the wild as occasional diversions. Rangers are patient students of the wilds: a stretch of exploration teaches them less than it would a wizard, so their progress comes from long, sustained ranging. The hut's calm keeps predators off nearby farms.
 - **Barbarian** — attracted by mead halls. Loves bounties and carousing; mead morale makes bounty flags even more tempting.
 - **Necromancer** — attracted by graveyards. Smites evil in its own way and turns stored corpses into temporary undead servants.
 
@@ -154,7 +154,7 @@ Heroes decide for themselves whether a bounty is worth the trip. A bounty's pull
 
 ## Combat and Threats
 
-Combat is adjacency-based and single-target: each fighter picks one enemy beside them and strikes only that foe. Several defenders can gang up on the same raider, and several raiders can gang up on the same defender, but no blow spills over onto a second target. Guards, heroes, and hostile raiders fight this way; prowling goblins, bandits, and the restless dead will set upon peasants as readily as soldiers, while a warband with a building to raze keeps its eyes on the walls. Defenders can break off when badly hurt; rank-and-file raiders are more likely to flee at the last moment. Raiders and beasts alike fight back when something has already struck them, even if they would not have picked that fight themselves. The dead may leave loot, and heroes gain experience from victories.
+Combat is adjacency-based and single-target: each fighter picks one enemy beside them and strikes only that foe. Several defenders can gang up on the same raider, and several raiders can gang up on the same defender, but no blow spills over onto a second target. Guards, heroes, and hostile raiders fight this way; prowling goblins, bandits, and the restless dead will set upon peasants as readily as soldiers, while a warband with a building to raze keeps its eyes on the walls. Defenders can break off when badly hurt, but how soon a fighter loses its nerve varies from one individual to the next: heroes generally fall back once their wounds look serious, while rank-and-file raiders often hold out until the last moment, and some creatures run sooner than others. Raiders and beasts alike fight back when something has already struck them, even if they would not have picked that fight themselves. The dead may leave loot, and heroes gain experience from victories.
 
 When fighting breaks out, health bars appear over the combatants and lairs under siege. Floating hit and miss marks show each side's blows, and the inspector shows the exact health of any selected fighter or structure. Inspecting one of your heroes also shows an experience bar tracking their progress toward the next level.
 
@@ -174,7 +174,7 @@ When fighting breaks out, health bars appear over the combatants and lairs under
 
 ## Ecology and Factions
 
-The wilds run their own food chains. Rabbit warrens feed wolves; spiders raid goblin stores; frogs feed owlbears. Dens have a larder, a habitat, and a set of needs.
+The wilds run their own food chains. Rabbit warrens feed wolves; spiders raid goblin stores; frogs feed owlbears. Dens have a larder, a habitat, and a set of needs. Owlbears are among the wilds' most formidable predators, and even a seasoned hero should be wary of cornering one.
 
 - If a lair's larder runs empty for long enough, it migrates toward better ground.
 - If its habitat is destroyed or there is nowhere suitable left, it may starve out and disappear.

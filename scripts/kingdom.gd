@@ -17,7 +17,8 @@ const EVENT_LOG_MAX := 300
 const FARM_WORK_TICKS := 2
 const FARM_CARRY := 8
 const FARM_WORKERS_PER_FARM := 2
-const FARM_CAPACITY_POP := 4
+const FARM_CAPACITY_POP := 5
+const HOUSE_CAPACITY_POP := 5
 const GROWTH_FOOD := 16
 const BUILD_WORK_TICKS := 4
 const REPAIR_AMOUNT := 5
@@ -320,6 +321,11 @@ const HERO_ACTIVITY_XP := {
 	"explore": 4, "protect": 4, "hunt": 4, "treasure": 4,
 	"assist": 4, "carouse": 4,
 }
+# Some classes are slower studies at their signature venture: a ranger
+# learns less from a single stretch of exploration than other scouts.
+const HERO_ACTIVITY_XP_OVERRIDES := {
+	"ranger": {"explore": 2},
+}
 const HERO_OFF_PRIMARY_XP := 0.25
 const HERO_CORE_ACTIVITY := {
 	"rogue": "carouse",
@@ -587,7 +593,7 @@ const CREATURE_STATS := {
 	"wolf": {"speed": 3.0, "hp": 3, "carry": 3},
 	"spider": {"speed": 2.0, "hp": 3, "carry": 2},
 	"frog": {"speed": 1.7, "hp": 1, "carry": 2},
-	"owlbear": {"speed": 2.4, "hp": 6, "carry": 4},
+	"owlbear": {"speed": 2.4, "hp": 15, "carry": 4},
 }
 
 const WILD_DEN_FOOD_START := 5
@@ -1132,7 +1138,7 @@ func complete_building(p: Vector2i) -> void:
 			farms += 1
 		"house":
 			houses += 1
-			pop_cap += 3
+			pop_cap += HOUSE_CAPACITY_POP
 		"guardhouse":
 			for i in GUARDS_PER_GUARDHOUSE:
 				_spawn_guard(p)
@@ -1289,7 +1295,7 @@ func _seed_starting_buildings() -> void:
 						farms += 1
 					else:
 						houses += 1
-						pop_cap += 3
+						pop_cap += HOUSE_CAPACITY_POP
 					placed = true
 					break
 				if placed:
@@ -2405,7 +2411,7 @@ func _remove_building(p: Vector2i) -> Dictionary:
 				farms -= 1
 			"house":
 				houses -= 1
-				pop_cap = maxi(1, pop_cap - 3)
+				pop_cap = maxi(1, pop_cap - HOUSE_CAPACITY_POP)
 			"guardhouse":
 				_remove_guards_of(p)
 			"tavern":
@@ -4198,7 +4204,7 @@ func _hero_aggro_tick() -> void:
 			continue
 		if a.purpose == AgentC.INTERCEPT or a.purpose == AgentC.ASSAULT:
 			continue
-		if a.hp <= maxi(1, int(ceil(a.max_hp / 3.0))):
+		if a.hp <= a.flee_threshold():
 			continue
 		var foe = _nearest_visible_foe(a, hostiles)
 		if foe == null:
@@ -4352,8 +4358,7 @@ func _hero_resume(h) -> bool:
 	# resumed: with nothing to finish, the hero may as well choose anew.
 	# Overriding needs still win: a hero who is spent or badly hurt turns
 	# in to rest before marching out again.
-	if h.fatigue >= HERO_FATIGUE_MAX \
-			or h.hp <= maxi(1, int(ceil(h.max_hp / 3.0))):
+	if h.fatigue >= HERO_FATIGUE_MAX or h.hp <= h.flee_threshold():
 		return false
 	if not _hero_goal_valid(h):
 		return false
@@ -4565,6 +4570,9 @@ func hero_activity_xp(h, activity: String) -> int:
 	# teaches something — a quarter as much — so heroes grow along the path
 	# their personality already favors. Combat XP is handled separately.
 	var gained: int = int(HERO_ACTIVITY_XP.get(activity, 0))
+	var overrides: Dictionary = HERO_ACTIVITY_XP_OVERRIDES.get(h.hero_class, {})
+	if overrides.has(activity):
+		gained = int(overrides[activity])
 	if gained <= 0:
 		return 0
 	if String(HERO_CORE_ACTIVITY.get(h.hero_class, "")) != activity:
