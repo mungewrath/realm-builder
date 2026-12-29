@@ -41,7 +41,8 @@ const GUARDS_PER_GUARDHOUSE := 2
 const GUARD_PATROL_RADIUS := 6
 const GUARD_PATROL_WAIT := 3
 # Guards defend the realm, not the wilds: they never stray farther than
-# this from the keep, whatever they are chasing. Clearing dens is hero work.
+# this from the keep — or from their own guardhouse, whose beat they
+# patrol — whatever they are chasing. Clearing dens is hero work.
 const GUARD_LEASH := 10
 const DEN_HUNGRY_FOOD := 4
 # Dens do not all start equally provisioned. A varied larder means warbands
@@ -2797,7 +2798,7 @@ func _assign_guards() -> void:
 			var quarry = g.target_agent
 			var quarry_valid: bool = quarry != null and agents.has(quarry) \
 				and quarry.kind == "goblin" and quarry.state != AgentC.FLEEING \
-				and _within_leash(quarry.tile())
+				and _guard_quarry_in_leash(g, quarry)
 			if not quarry_valid:
 				# The quarry fell, broke and ran, or left the watch's leash:
 				# guards defend the realm, not the wilds.
@@ -2812,7 +2813,7 @@ func _assign_guards() -> void:
 			continue
 		if g.state != AgentC.IDLE:
 			continue
-		var gob = _pick_goblin(gobs, g.tile(), engaged)
+		var gob = _pick_goblin(gobs, g.tile(), engaged, g)
 		if gob != null:
 			engaged[gob] = int(engaged.get(gob, 0)) + 1
 			g.chase(gob)
@@ -2835,6 +2836,33 @@ func _roll_guard_behavior(g) -> void:
 
 func _within_leash(t: Vector2i) -> bool:
 	return Vector2(t).distance_to(Vector2(keep_pos)) <= GUARD_LEASH
+
+func _guard_quarry_in_leash(g, gob) -> bool:
+	# A guard's leash runs around the Palace and around his own
+	# guardhouse — the beat he patrols. Anchoring only to the Palace
+	# left a frontier guardhouse (raised beside a treeline grove or
+	# ranger hut, beyond the Palace leash) patrolling within a tile
+	# of a raider hammering that hall while officially ignoring him.
+	# A raider striking the far side of a hall inside the leash counts
+	# through the building he is after, not just the tile he stands
+	# on: the doorstep on the wild side of a wide hall can sit beyond
+	# the leash line the hall itself sits inside. That doorstep slack
+	# is bounded — a warband still marching in from the wilds is not
+	# chased out to meet it; the watch falls on it near the hall.
+	var anchors := [keep_pos]
+	if g.home != keep_pos:
+		anchors.append(g.home)
+	for anchor in anchors:
+		var gob_d := Vector2(gob.tile()).distance_to(Vector2(anchor))
+		if gob_d <= GUARD_LEASH:
+			return true
+		if gob_d <= GUARD_LEASH + 4.0 and gob.purpose == AgentC.RAID \
+				and (gob.state == AgentC.TO_TARGET or gob.state == AgentC.ACTING) \
+				and buildings.has(gob.target) \
+				and bool(buildings[gob.target].get("complete", false)) \
+				and Vector2(gob.target).distance_to(Vector2(anchor)) <= GUARD_LEASH:
+			return true
+	return false
 
 func _guard_respawn() -> void:
 	# A guardhouse slowly re-trains its watch after losses. The countdown
@@ -2860,7 +2888,7 @@ func _guard_respawn() -> void:
 			b.retrain = guard_retrain_ticks
 			last_event = "The guardhouse trains a new watchman"
 
-func _pick_goblin(gobs: Array, from: Vector2i, engaged: Dictionary):
+func _pick_goblin(gobs: Array, from: Vector2i, engaged: Dictionary, guard = null):
 	# Nearest goblin still pressing the raid, preferring one no guard is
 	# already on. Fleeing stragglers are written off — chasing them drags
 	# the watch away from the realm — and so are goblins beyond the leash:
@@ -2870,7 +2898,12 @@ func _pick_goblin(gobs: Array, from: Vector2i, engaged: Dictionary):
 	var best_free = null
 	var best_free_d := INF
 	for a in gobs:
-		if a.state == AgentC.FLEEING or not _within_leash(a.tile()):
+		if a.state == AgentC.FLEEING:
+			continue
+		if guard != null:
+			if not _guard_quarry_in_leash(guard, a):
+				continue
+		elif not _within_leash(a.tile()):
 			continue
 		var d := Vector2(a.tile()).distance_squared_to(Vector2(from))
 		if d < best_d:

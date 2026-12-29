@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_raiders_focus_buildings()
 	_test_single_target_combat()
 	_test_guard_leash_and_no_siege()
+	_test_guards_defend_frontier_halls()
 	_test_guard_behavior_pacing()
 	_test_guard_respawn()
 	_test_den_respawn()
@@ -638,6 +639,98 @@ func _test_guard_leash_and_no_siege() -> void:
 		_fail("den vanished without being cleared properly")
 	if sim.buildings_razed > 0:
 		_fail("guards failed to protect buildings: razed=%d" % sim.buildings_razed)
+
+func _test_guards_defend_frontier_halls() -> void:
+	# Regression: treeline halls (grove / ranger hut) stand beyond the
+	# Palace leash, and a guardhouse raised beside one patrols there —
+	# its watch must answer a raid on the hall instead of ignoring a
+	# raider a few tiles away. A raider on the wild-side doorstep of a
+	# hall inside the leash likewise counts through the hall he is
+	# hammering, not just the tile he stands on.
+	var AgentC = load("res://scripts/agents.gd")
+	for kind in ["herbalist_grove", "ranger_hut"]:
+		var sim = _make_sim(191)
+		sim.guard_hp = 99
+		for p in sim.dens:
+			sim.dens[p].next_muster = 100000
+		var gh: Vector2i = sim.keep_pos + Vector2i(14, 4)
+		var hall: Vector2i = sim.keep_pos + Vector2i(14, 0)
+		if sim.dens.has(gh) or sim.dens.has(hall):
+			_fail("frontier hall placement collided with a den")
+			return
+		sim.buildings[hall] = {"kind": kind, "complete": true, "tax": 0,
+			"hp": 999, "max_hp": 999}
+		sim.buildings[gh] = {"kind": "guardhouse", "complete": true,
+			"tax": 0, "hp": 999, "max_hp": 999}
+		for i in sim.GUARDS_PER_GUARDHOUSE:
+			sim._spawn_guard(gh)
+		var door: Vector2i = hall + Vector2i(3, 0)
+		if Vector2(door).distance_to(Vector2(sim.keep_pos)) <= sim.GUARD_LEASH:
+			_fail("frontier doorstep inside the Palace leash; test is void")
+			return
+		var g = AgentC.new()
+		g.setup(sim, "goblin", door)
+		g.pos = Vector2(door) + Vector2(0.5, 0.5)
+		g.home = sim.dens.keys()[0]
+		g.hp = 99
+		g.max_hp = 99
+		g.state = AgentC.ACTING
+		g.purpose = AgentC.RAID
+		g.target = hall
+		g.work_left = 1
+		g.path = []
+		sim.agents.append(g)
+		var saw := false
+		for i in 30:
+			sim.update()
+			for a in sim.agents:
+				if a.kind == "guard" and a.purpose == "intercept" \
+						and a.target_agent == g:
+					saw = true
+					break
+			if saw:
+				break
+		if not saw:
+			_fail("guards ignored a raid on a frontier %s beside their guardhouse" % kind)
+			return
+	# Far-side doorstep: hall inside the Palace leash, raider beyond it.
+	var sim2 = _make_sim(193)
+	sim2.guard_hp = 99
+	for p in sim2.dens:
+		sim2.dens[p].next_muster = 100000
+	var gh2: Vector2i = sim2.keep_pos + Vector2i(3, 3)
+	var hall2: Vector2i = sim2.keep_pos + Vector2i(9, 0)
+	sim2.buildings[hall2] = {"kind": "herbalist_grove", "complete": true,
+		"tax": 0, "hp": 999, "max_hp": 999}
+	sim2.buildings[gh2] = {"kind": "guardhouse", "complete": true,
+		"tax": 0, "hp": 999, "max_hp": 999}
+	for i in sim2.GUARDS_PER_GUARDHOUSE:
+		sim2._spawn_guard(gh2)
+	var door2: Vector2i = sim2.keep_pos + Vector2i(13, 0)
+	var g2 = AgentC.new()
+	g2.setup(sim2, "goblin", door2)
+	g2.pos = Vector2(door2) + Vector2(0.5, 0.5)
+	g2.home = sim2.dens.keys()[0]
+	g2.hp = 99
+	g2.max_hp = 99
+	g2.state = AgentC.ACTING
+	g2.purpose = AgentC.RAID
+	g2.target = hall2
+	g2.work_left = 1
+	g2.path = []
+	sim2.agents.append(g2)
+	var saw2 := false
+	for i in 30:
+		sim2.update()
+		for a in sim2.agents:
+			if a.kind == "guard" and a.purpose == "intercept" \
+					and a.target_agent == g2:
+				saw2 = true
+				break
+		if saw2:
+			break
+	if not saw2:
+		_fail("guards ignored a raider hammering a hall inside the leash from its far doorstep")
 
 func _test_guard_behavior_pacing() -> void:
 	# Guards take short turns — a patrol round or a spell of lurking — and a
