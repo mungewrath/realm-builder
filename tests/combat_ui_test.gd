@@ -23,6 +23,7 @@ func _make_sim(seed_value: int):
 	sim.attach_world(WorldC)
 	sim.building_padding = false
 	sim.building_footprints = false
+	sim.unit_collision = false
 	sim.set_fog_enabled(false)
 	sim.keep_trickle = 0
 	sim.raids_enabled = false

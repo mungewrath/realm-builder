@@ -32,6 +32,7 @@ func _make_sim(seed_value: int, fog := false):
 	sim.attach_world(WorldC)
 	sim.building_padding = false
 	sim.building_footprints = false # existing fixtures stay 1x1; footprint checks live in sim_test
+	sim.unit_collision = false
 	if not fog:
 		sim.set_fog_enabled(false)
 	return sim
@@ -69,7 +70,7 @@ func _test_costs_and_attraction() -> void:
 				!= int(costs[kind]):
 			_fail("%s cost wrong" % kind)
 	var sizes := {
-		"guardhouse": Vector2i(1, 1), "training_hall": Vector2i(2, 1),
+		"guardhouse": Vector2i(2, 2), "training_hall": Vector2i(3, 2),
 	}
 	for kind in sizes:
 		if load("res://scripts/kingdom.gd").BUILDING_SIZES.get(kind, Vector2i.ZERO) \

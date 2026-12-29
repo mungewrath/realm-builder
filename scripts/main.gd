@@ -427,7 +427,7 @@ func _agents_here(p: Vector2i) -> Array:
 	# even when tapped blind.
 	var here := []
 	for a in sim.agents:
-		if a.tile() != p:
+		if a.inside.x >= 0 or a.tile() != p:
 			continue
 		if (a.kind == "goblin" or a.kind == "creature" or a.kind == "rat" \
 				or (a.kind == "undead" and a.undead_side == "hostile") \
@@ -447,6 +447,8 @@ func _inspect(p: Vector2i) -> void:
 	var den = sim.dens.get(p) if known else null
 	var pile_gold: int = int(sim.loot_piles.get(p, 0)) if known else 0
 	var here := _agents_here(p)
+	if b != null:
+		here += sim.agents_inside(p)
 	var workable: bool = sim.can_drain_swamp(p) or sim.can_clear_forest(p) \
 		or sim.terrain_works.has(p)
 	var explore_here: bool = sim.explore_bounties.has(p) \
@@ -677,6 +679,8 @@ func _inspect_tile(p: Vector2i) -> void:
 	var den = sim.dens.get(p) if known else null
 	var pile_gold: int = int(sim.loot_piles.get(p, 0)) if known else 0
 	var here := _agents_here(p)
+	if b != null:
+		here += sim.agents_inside(p)
 	var workable: bool = sim.can_drain_swamp(p) or sim.can_clear_forest(p) \
 		or sim.terrain_works.has(p)
 	var explore_here: bool = sim.explore_bounties.has(p) \

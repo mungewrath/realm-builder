@@ -32,6 +32,7 @@ func _make_sim(seed_value: int, fog := false):
 	sim.attach_world(WorldC)
 	sim.building_padding = false
 	sim.building_footprints = false # existing fixtures stay 1x1; footprint checks live in sim_test
+	sim.unit_collision = false
 	if not fog:
 		sim.set_fog_enabled(false)
 	return sim

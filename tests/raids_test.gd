@@ -45,6 +45,7 @@ func _make_sim(seed_value: int):
 	sim.attach_world(WorldC)
 	sim.building_padding = false
 	sim.building_footprints = false # existing fixtures stay 1x1; footprint checks live in sim_test
+	sim.unit_collision = false
 	sim.set_fog_enabled(false) # warband accounting without fog gates
 	sim.keep_trickle = 0 # exact gold accounting; trickle has its own check
 	# Heroes (M4) have their own suite: warrior attraction would muddy the
@@ -389,7 +390,7 @@ func _test_guards_spawn_and_intercept() -> void:
 	_raid_only(sim)
 	var gh1: Vector2i = sim.keep_pos + Vector2i(1, 1)
 	var gh2: Vector2i = sim.keep_pos + Vector2i(-1, -1)
-	sim.gold = 2 * sim.BUILD_COSTS["guardhouse"]
+	sim.gold = 2 * sim.BUILD_COSTS["guardhouse"] + sim.BUILD_COSTS["farm"]
 	sim.build_at("guardhouse", gh1)
 	sim.build_at("guardhouse", gh2)
 	for i in 60:
@@ -480,9 +481,11 @@ func _test_combat_interrupts_behavior() -> void:
 			break
 	if a.hp >= hp_before:
 		_fail("fighting goblin took no damage")
-	# Remove the guard: the goblin should disengage.
+	# Remove the guard and any villagers near the pair: this test isolates
+	# whether the goblin disengages once its defender is gone.
 	for g in sim.agents:
-		if g.kind == "guard":
+		if g.kind == "guard" \
+				or (g.kind == "peasant" and g.adjacent_to(a.tile())):
 			g.hp = 0
 	sim.update()
 	sim.update()

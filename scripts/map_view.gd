@@ -81,6 +81,8 @@ var _explored_view := PackedByteArray()
 # Interpolated movement: previous tick positions and timing for smooth
 # rendering between discrete sim ticks.
 var _prev_positions := {}
+var _prev_inside := {}
+var _prev_inside_rects := {}
 var _prev_visual := {}
 var _tick_start_time := 0.0
 var _tick_length := 1.0
@@ -88,7 +90,7 @@ const FEEDBACK_LIFETIME := 1.1
 var _feedback_tick := -1
 var _combat_floaters: Array = []
 # Placement preview: a translucent ghost of the selected building plus its
-# one-tile padding ring. Green means the tile can be confirmed; red means
+# two-tile padding ring. Green means the tile can be confirmed; red means
 # blocked by terrain, fog, another structure, or the treasury.
 var placement_kind := ""
 var placement_tile := Vector2i(-1, -1)
@@ -128,11 +130,17 @@ func reveal_ready() -> bool:
 
 func begin_tick() -> void:
 	_prev_positions.clear()
+	_prev_inside.clear()
+	_prev_inside_rects.clear()
 	_prev_visual.clear()
 	if sim == null:
 		return
 	for a in sim.agents:
 		_prev_positions[a] = a.pos
+		_prev_inside[a] = a.inside
+		if a.inside.x >= 0:
+			_prev_inside_rects[a] = _inside_rect(a.inside)
+		a.snap_visual = false
 		# Hold icon/level changes until the agent has visibly arrived.
 		_prev_visual[a] = [a.carrying, a.pouch, a.purpose, a.level, a.gear]
 	_tick_start_time = Time.get_ticks_msec() / 1000.0
@@ -568,10 +576,11 @@ func _draw_placement() -> void:
 	var footprint := Vector2(rect.size * TILE)
 	var tint := Color(0.35, 0.95, 0.45) if placement_valid \
 		else Color(1.0, 0.28, 0.22)
-	# Outline the footprint plus the required one-tile breathing room, with
-	# small cut corners so the ghost reads as a placement card, not a slab.
-	var pad_origin := origin - Vector2(TILE, TILE)
-	var pad_size := footprint + Vector2(TILE * 2, TILE * 2)
+	# Outline the footprint plus the required breathing room, with small cut
+	# corners so the ghost reads as a placement card, not a slab.
+	var pad: int = int(sim.BUILDING_PADDING) if sim != null else 2
+	var pad_origin := origin - Vector2(TILE * pad, TILE * pad)
+	var pad_size := footprint + Vector2(TILE * pad * 2, TILE * pad * 2)
 	var pad_points := _beveled_rect(Rect2(pad_origin, pad_size), 6.0)
 	draw_colored_polygon(pad_points, Color(tint.r, tint.g, tint.b, 0.12))
 	_draw_closed_polyline(pad_points, Color(tint.r, tint.g, tint.b, 0.65))
@@ -1061,8 +1070,26 @@ const CREATURE_COLORS := {
 	"spider": Color(0.12, 0.1, 0.14),
 }
 
+func _inside_rect(origin: Vector2i) -> Rect2i:
+	if sim != null and sim.buildings.has(origin):
+		var kind := String(sim.buildings[origin].get("kind", ""))
+		return sim.building_rect(origin, kind)
+	return Rect2i(origin, Vector2i.ONE)
+
+func _inside_anchor(outside_pos: Vector2, rect: Rect2i) -> Vector2:
+	var tx: int = clampi(floori(outside_pos.x), rect.position.x,
+		rect.end.x - 1)
+	var ty: int = clampi(floori(outside_pos.y), rect.position.y,
+		rect.end.y - 1)
+	return Vector2(tx + 0.5, ty + 0.5)
+
 func _draw_agents() -> void:
 	for a in sim.agents:
+		var inside_now: bool = a.inside.x >= 0
+		var old_inside: Vector2i = _prev_inside.get(a, Vector2i(-1, -1))
+		var was_inside: bool = old_inside.x >= 0
+		if inside_now and was_inside:
+			continue
 		# Goblins and wild creatures only show when someone from the realm
 		# can actually see them; the realm's own folk are always drawn
 		# (heroes are the explorers lighting the way).
@@ -1072,11 +1099,31 @@ func _draw_agents() -> void:
 				or (a.kind == "hero" and not a.kingdom_owned)) \
 				and _fog_level(a.tile()) < 2:
 			continue
-		var prev: Vector2 = _prev_positions.get(a, a.pos)
+		var initial_prev: Vector2 = a.initial_pos if a.initial_pos != Vector2.ZERO \
+			else a.pos
+		var prev: Vector2 = a.pos if a.snap_visual \
+			else _prev_positions.get(a, initial_prev)
 		var elapsed: float = Time.get_ticks_msec() / 1000.0 - _tick_start_time
 		var t: float = clampf(elapsed / _tick_length, 0.0, 1.0)
 		t = t * t * (3.0 - 2.0 * t)
 		var render_pos: Vector2 = prev.lerp(a.pos, t)
+		if inside_now:
+			# The unit already waited on the doorstep for a tick; this tick it
+			# walks from there to the nearest interior tile and disappears at
+			# the end of the tick.
+			if t >= 1.0:
+				continue
+			prev = _prev_positions.get(a, initial_prev)
+			var anchor := _inside_anchor(prev, _inside_rect(a.inside))
+			render_pos = prev.lerp(anchor, t)
+		elif was_inside:
+			# Someone stepping out emerges from the edge of the building and
+			# walks to their outside tile over the full tick.
+			var old_rect: Rect2i = _prev_inside_rects.get(a,
+				Rect2i(old_inside, Vector2i.ONE))
+			var anchor := _inside_anchor(a.pos, old_rect)
+			prev = anchor
+			render_pos = anchor.lerp(a.pos, t)
 		var c: Vector2 = render_pos * float(TILE)
 		# State-derived visuals (loot, purse, pips) switch only once a moving
 		# agent has reached the tick's destination. Agents that act in place

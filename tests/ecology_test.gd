@@ -43,6 +43,7 @@ func _make_sim(seed_value: int, fog_on := false):
 	sim.attach_world(WorldC)
 	sim.building_padding = false
 	sim.building_footprints = false # existing fixtures stay 1x1; footprint checks live in sim_test
+	sim.unit_collision = false
 	if not fog_on:
 		sim.set_fog_enabled(false) # deterministic accounting without fog gates
 	sim.keep_trickle = 0 # exact gold accounting; trickle has its own check

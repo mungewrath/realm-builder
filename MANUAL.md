@@ -61,11 +61,15 @@ Fog is a real rule, not just a visual filter:
 
 ## Building Rules
 
-- Every building has a footprint. The Palace is large; most halls are one or two tiles across. The placement ghost shows the full footprint.
-- Buildings need a one-tile breathing gap from other buildings, including the Palace.
+- Every building has a footprint. The Palace and most halls cover several tiles, while farms and houses stay compact. The placement ghost shows the full footprint and the land it reserves around it.
+- Buildings need a clear belt of open ground between each other, including the Palace. The ghost turns red when that breathing room is missing.
 - Every covered tile must be charted, clear of dens and other works, and on legal terrain.
+- Buildings are solid ground: outside units walk around them, and two outside units never share a tile.
+- Friendly folk can enter buildings. Workers step inside the farms and workshops they serve, guards shelter in their guardhouse, the collector visits each building on his round, and heroes enter halls and taverns for their own business. Units first walk to the doorway and remain there until their next move, then visibly step through the entrance and disappear inside. They spend at least one full working beat inside before stepping back out, and leaving the doorway takes its own beat before they continue about the settlement. While inside, a unit is off the map and out of the fighting; select the building to see who is sheltered there.
+- Hostile raiders stay outside. They hammer at the walls and never step through the door.
+- If a building falls or is demolished, anyone still inside is cast out onto open ground beside it whenever a tile is free.
 - Construction sites are raised by peasants. A site is not a working building until it is finished.
-- Damaged buildings are mended by peasants. New construction comes first; once no site is waiting, the workforce turns to patching up whatever stands damaged. Repairs pause while enemies are close to the structure, and additional villagers shelter rather than walk into a hostile camp, but the crown's last worker always remains so the capital can be mended once the danger passes.
+- Damaged buildings are mended by peasants. New construction comes first; once no site is waiting, the workforce turns to patching up whatever stands damaged. Peasants will still attempt emergency repairs while enemies are close, but such hasty patching is much slower than normal work and can be worn down by raiders. Additional villagers shelter rather than walk into a hostile camp, but the crown's last worker always remains so the capital can be mended.
 - Demolition is available from the inspector for friendly buildings. It refunds nothing, and the Palace cannot be demolished.
 
 ## Halls and Their People
@@ -236,7 +240,7 @@ The real cost of failure is time: a razed farm means a hungry season, a lost col
 ## Quick Tips
 
 - Build a farm and a house before adding expensive halls. The economy comes first.
-- Leave gaps between buildings; the placement ghost will tell you when the breathing room is wrong.
+- Leave room around buildings; the placement ghost shows when their breathing room overlaps.
 - Watch the tax collector's route. Long, unsafe rounds mean uncollected gold.
 - Post bounties on the lairs that are actually hurting you, not just the nearest ones.
 - Use tribute to buy time when a bandit camp or the kobold–gnome feud is overwhelming you.

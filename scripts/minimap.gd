@@ -120,6 +120,8 @@ func _draw() -> void:
 			draw_rect(Rect2(Vector2(p) * _px, Vector2(_px, _px)),
 				Color(0.7, 0.15, 0.12) if hostile else Color(0.5, 0.4, 0.24))
 	for a in sim.agents:
+		if a.inside.x >= 0:
+			continue
 		if a.kind == "goblin" or a.kind == "creature" or a.kind == "bandit" \
 				or a.kind == "rat" \
 				or (a.kind == "undead" and a.undead_side == "hostile"):

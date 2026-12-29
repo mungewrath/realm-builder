@@ -77,6 +77,24 @@ var pos := Vector2.ZERO
 var state := IDLE
 var purpose := ""
 var target := Vector2i.ZERO
+# Where the current movement is headed. Building targets route to a doorstep
+# while this keeps the building origin so arrival can step inside.
+var move_dest := Vector2i(-1, -1)
+# Building origin while sheltered indoors, or (-1, -1) when on the map.
+var inside := Vector2i(-1, -1)
+# Set when a simulation step placed the unit directly (entering or leaving
+# a building), so the view snaps instead of interpolating across the jump.
+var snap_visual := false
+# First outside position after spawn, so a unit that enters a building in its
+# birth tick still visibly walks in from the doorstep.
+var initial_pos := Vector2.ZERO
+# Doorstep reached on the previous tick; the next tick is spent going inside.
+var enter_pending := Vector2i(-1, -1)
+# Exit request made from indoors; the unit leaves on a later tick.
+var exit_pending := Vector2i(-1, -1)
+var exit_wait := false
+var inside_acted := false
+var updating := false
 var work_left := 0
 var carrying := 0
 var pouch := 0
@@ -156,39 +174,64 @@ func setup(k, kind_value: String, spawn: Vector2i) -> void:
 			speed = stats.speed
 			hp = stats.hp
 			max_hp = hp
+	if kingdom.unit_collision:
+		var t: Vector2i = kingdom.free_spawn_tile(spawn)
+		pos = Vector2(t) + Vector2(0.5, 0.5)
+	initial_pos = pos
 
 func tile() -> Vector2i:
+	if inside.x >= 0:
+		return inside
 	return Vector2i(floori(pos.x), floori(pos.y))
 
 func adjacent_to(t: Vector2i) -> bool:
 	return Vector2(tile()).distance_to(Vector2(t)) <= 1.5
 
-func assign(dest: Vector2i, new_purpose: String) -> void:
+func assign(dest: Vector2i, new_purpose: String) -> bool:
+	enter_pending = Vector2i(-1, -1)
+	exit_pending = Vector2i(-1, -1)
+	exit_wait = false
 	purpose = new_purpose
 	target = dest
 	state = TO_TARGET
-	path = kingdom.find_path(tile(), dest)
+	path = kingdom.path_for(self, dest)
+	if path.is_empty() and not kingdom.at_assigned_target(self, dest, new_purpose):
+		state = IDLE
+		purpose = ""
+		target = Vector2i(-1, -1)
+		move_dest = Vector2i(-1, -1)
+		return false
+	return true
 
 func chase(other) -> void:
+	enter_pending = Vector2i(-1, -1)
+	exit_pending = Vector2i(-1, -1)
+	exit_wait = false
 	purpose = INTERCEPT
 	target_agent = other
 	target = other.tile()
 	state = TO_TARGET
-	path = kingdom.find_path(tile(), target)
+	path = kingdom.path_for(self, target)
 
 func start_round(stops: Array) -> void:
+	enter_pending = Vector2i(-1, -1)
+	exit_pending = Vector2i(-1, -1)
+	exit_wait = false
 	round_list = stops.duplicate()
 	purpose = COLLECT
 	target = round_list.pop_front()
 	state = TO_TARGET
-	path = kingdom.find_path(tile(), target)
+	path = kingdom.path_for(self, target)
 
 func flee_to(dest: Vector2i) -> void:
+	enter_pending = Vector2i(-1, -1)
+	exit_pending = Vector2i(-1, -1)
+	exit_wait = false
 	# Fighters break for home; mountain dens are reached via their doorstep.
 	if kind == "goblin":
 		dest = kingdom.den_doorstep(home, tile())
 	state = FLEEING
-	path = kingdom.find_path(tile(), dest)
+	path = kingdom.path_for(self, dest)
 
 func flee_threshold() -> int:
 	# Nerve shifts the breaking point around a base share of the fighter's
@@ -219,26 +262,59 @@ func hurt(n: int) -> void:
 			flee_to(home)
 
 func update() -> void:
-	# Combat interrupts behavior: while engaged, hold ground and defend; once
-	# the threat passes, resume whatever was underway. A fighter already
-	# breaking for home (FLEEING) keeps running — breaking off is the point.
-	if state != FLEEING and fighting:
-		if kingdom.adjacent_foes(self) == 0:
-			fighting = false
+	var was_inside: bool = inside.x >= 0
+	updating = true
+	if exit_pending.x >= 0:
+		if exit_wait:
+			exit_wait = false
 		else:
-			return
-	match state:
-		TO_TARGET, RETURNING, FLEEING:
-			_walk()
-		ACTING:
-			work_left -= 1
-			if work_left <= 0:
-				_finish_work()
+			_begin_exit()
+	else:
+		# Combat interrupts behavior: while engaged, hold ground and defend; once
+		# the threat passes, resume whatever was underway. A fighter already
+		# breaking for home (FLEEING) keeps running — breaking off is the point.
+		if state != FLEEING and fighting:
+			if kingdom.adjacent_foes(self) == 0:
+				fighting = false
+			else:
+				_finish_update(was_inside)
+				return
+		match state:
+			TO_TARGET, RETURNING, FLEEING:
+				_walk()
+			ACTING:
+				work_left -= 1
+				if work_left <= 0:
+					_finish_work()
+	_finish_update(was_inside)
+
+func _finish_update(was_inside: bool) -> void:
+	if was_inside and inside.x >= 0:
+		inside_acted = true
+	updating = false
+
+func _begin_exit() -> void:
+	var dest: Vector2i = exit_pending
+	exit_pending = Vector2i(-1, -1)
+	exit_wait = false
+	if not kingdom.leave_building(self, dest):
+		return
+	path = kingdom.path_for(self, dest)
+	move_dest = dest
 
 func _walk() -> void:
 	var budget: float = speed
+	var stalled := false
 	while budget > 0.0 and not path.is_empty():
-		var next: Vector2 = Vector2(path[0]) + Vector2(0.5, 0.5)
+		var next_tile: Vector2i = path[0]
+		if kingdom.unit_collision \
+				and (kingdom.tile_occupied(next_tile, self) \
+					or kingdom.building_origin_at(next_tile).x >= 0):
+			if not kingdom.repath_agent(self):
+				stalled = true
+				break
+			continue
+		var next: Vector2 = Vector2(next_tile) + Vector2(0.5, 0.5)
 		var step := next - pos
 		var d := step.length()
 		if d <= budget:
@@ -248,10 +324,39 @@ func _walk() -> void:
 		else:
 			pos += step * (budget / d)
 			budget = 0.0
-	if path.is_empty():
+	if path.is_empty() and not stalled:
 		_arrived()
 
 func _arrived() -> void:
+	var dest: Vector2i = move_dest if move_dest.x >= 0 else target
+	if state == TO_TARGET \
+			and not kingdom.at_assigned_target(self, dest, purpose):
+		enter_pending = Vector2i(-1, -1)
+		exit_pending = Vector2i(-1, -1)
+		exit_wait = false
+		path = []
+		state = IDLE
+		purpose = ""
+		target = Vector2i(-1, -1)
+		move_dest = Vector2i(-1, -1)
+		return
+	var entered := false
+	if kingdom.unit_collision and kingdom.can_enter_on_arrival(self, state, purpose):
+		var origin: Vector2i = kingdom.building_origin_at(dest)
+		if origin.x >= 0 and kingdom.near_building(self, origin, 1):
+			if inside != origin:
+				if enter_pending != origin:
+					enter_pending = origin
+					return
+				enter_pending = Vector2i(-1, -1)
+				kingdom.enter_building(self, origin)
+				entered = true
+		else:
+			enter_pending = Vector2i(-1, -1)
+	else:
+		enter_pending = Vector2i(-1, -1)
+	if entered and (state == RETURNING or state == FLEEING):
+		return
 	match state:
 		TO_TARGET:
 			match purpose:
@@ -352,7 +457,7 @@ func _finish_work() -> void:
 			# A cursed field yields nothing: the harvest withers in the rows.
 			carrying = 0 if kingdom.is_cursed(target) else kingdom.FARM_CARRY
 			state = RETURNING
-			path = kingdom.find_path(tile(), kingdom.keep_pos)
+			path = kingdom.path_for(self, kingdom.keep_pos)
 		BUILD:
 			# Site progress persists across builders; the site may also have
 			# been razed mid-walk, in which case the builder simply gives up.
@@ -394,13 +499,12 @@ func _finish_work() -> void:
 					kingdom.rat_raid(self)
 				state = RETURNING
 				purpose = ""
-				path = kingdom.find_path(tile(), home)
+				path = kingdom.path_for(self, home)
 			elif not kingdom.buildings.has(target) \
 					or not kingdom.buildings[target].complete:
 				# The work is done (or the site was abandoned); head home.
 				state = RETURNING
-				path = kingdom.find_path(tile(),
-					kingdom.den_doorstep(home, tile()))
+				path = kingdom.path_for(self, kingdom.den_doorstep(home, tile()))
 			else:
 				# Damage lands in the combat step, where hit feedback rides
 				# the same frame. Keep hammering until the structure falls.
@@ -413,7 +517,7 @@ func _finish_work() -> void:
 			state = RETURNING
 			var dest: Vector2i = kingdom.den_doorstep(home, tile()) \
 				if kind == "goblin" else home
-			path = kingdom.find_path(tile(), dest)
+			path = kingdom.path_for(self, dest)
 		PROTECT:
 			kingdom.hero_protect(self)
 			state = IDLE
@@ -434,7 +538,7 @@ func _finish_work() -> void:
 					# The predator's kill lands in the home den's larder.
 					kingdom.hunt_strike(target, self)
 					state = RETURNING
-					path = kingdom.find_path(tile(), home)
+					path = kingdom.path_for(self, home)
 		MUG:
 			# The purse is lifted; the bandit slips back to camp with it.
 			kingdom.bandit_mug(self)
@@ -480,8 +584,8 @@ func _finish_work() -> void:
 func _advance_round() -> void:
 	if round_list.is_empty():
 		state = RETURNING
-		path = kingdom.find_path(tile(), kingdom.keep_pos)
+		path = kingdom.path_for(self, kingdom.keep_pos)
 	else:
 		target = round_list.pop_front()
 		state = TO_TARGET
-		path = kingdom.find_path(tile(), target)
+		path = kingdom.path_for(self, target)

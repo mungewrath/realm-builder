@@ -62,8 +62,8 @@ func generate(seed_value: int) -> void:
 	_seed_blobs(blobs, SWAMP, SWAMP_BLOBS, SWAMP_BLOB_SIZE)
 	_seed_blobs(blobs, MOUNTAIN, MOUNTAIN_BLOBS, MOUNTAIN_BLOB_SIZE, MOUNTAIN_BLOB_RADIUS)
 	_grow_blobs(blobs)
-	for x in range(SIZE_X / 2 - 2, SIZE_X / 2 + 3):
-		for y in range(SIZE_Y / 2 - 2, SIZE_Y / 2 + 3):
+	for x in range(SIZE_X / 2 - 6, SIZE_X / 2 + 7):
+		for y in range(SIZE_Y / 2 - 6, SIZE_Y / 2 + 7):
 			set_terrain(Vector2i(x, y), GRASS)
 	# Keep the capital's approaches open: an outcrop may not crowd the keep
 	# or the ground its first fields and houses need.
@@ -149,6 +149,28 @@ func _walkable(p: Vector2i) -> bool:
 	var t := get_terrain(p)
 	return t == GRASS or t == FOREST or t == SWAMP
 
+func is_walkable(p: Vector2i) -> bool:
+	return in_bounds(p) and _walkable(p)
+
+var _blocked := {}
+
+func _passable(p: Vector2i) -> bool:
+	return in_bounds(p) and _walkable(p) and not _blocked.has(p)
+
+func set_blocked_tiles(blocked: Dictionary) -> void:
+	# Dynamic obstacles (buildings, outside units) ride the same A* grid as
+	# terrain. Only the diff is applied so repeated queries stay cheap.
+	if _astar == null or _astar_dirty:
+		_blocked = blocked.duplicate()
+		return
+	for p in _blocked:
+		if not blocked.has(p):
+			_astar.set_point_solid(p, not _walkable(p))
+	for p in blocked:
+		if not _blocked.has(p):
+			_astar.set_point_solid(p, true)
+	_blocked = blocked.duplicate()
+
 func _ensure_astar() -> void:
 	if _astar != null and not _astar_dirty:
 		return
@@ -162,14 +184,19 @@ func _ensure_astar() -> void:
 		for x in SIZE_X:
 			var p := Vector2i(x, y)
 			_astar.set_point_solid(p, not _walkable(p))
+	for p in _blocked:
+		if in_bounds(p):
+			_astar.set_point_solid(p, true)
 	_astar_dirty = false
 
-func find_path(from: Vector2i, to: Vector2i, max_depth := -1) -> Array:
+func find_path(from: Vector2i, to: Vector2i, max_depth := -1,
+		blocked := {}) -> Array:
 	# Real travel uses Godot's native A*; a non-negative `max_depth` asks for
 	# a small speculative BFS instead (hero target probes) so those never
 	# flood the map. Both return the tile list after `from` through `to`.
 	var result: Array = []
-	if from == to or not in_bounds(to) or not _walkable(from) or not _walkable(to):
+	set_blocked_tiles(blocked)
+	if from == to or not _passable(to) or not _passable(from):
 		return result
 	if max_depth == 0:
 		return result
@@ -194,12 +221,12 @@ func find_path(from: Vector2i, to: Vector2i, max_depth := -1) -> Array:
 			continue
 		for d in DIRS_ALL:
 			var n: Vector2i = cur + d
-			if not in_bounds(n) or prev.has(n) or not _walkable(n):
+			if not in_bounds(n) or prev.has(n) or not _passable(n):
 				continue
 			# Diagonal moves must not squeeze between two blocked tiles.
 			if d.x != 0 and d.y != 0:
-				if not _walkable(cur + Vector2i(d.x, 0)) \
-						or not _walkable(cur + Vector2i(0, d.y)):
+				if not _passable(cur + Vector2i(d.x, 0)) \
+						or not _passable(cur + Vector2i(0, d.y)):
 					continue
 			prev[n] = cur
 			depth[n] = next_depth
@@ -222,7 +249,7 @@ func _adjacent_walk(from: Vector2i, to: Vector2i) -> bool:
 	# One-step shortcut: a hop to a neighbouring walkable tile needs no
 	# search at all.
 	for d in DIRS_ALL:
-		if from + d == to and _walkable(from + d):
+		if from + d == to and _passable(from + d):
 			return true
 	return false
 

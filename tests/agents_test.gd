@@ -33,6 +33,7 @@ func _make_sim(seed_value: int):
 	sim.attach_world(WorldC)
 	sim.building_padding = false
 	sim.building_footprints = false # existing fixtures stay 1x1; footprint checks live in sim_test
+	sim.unit_collision = false
 	sim.set_fog_enabled(false) # build/gating accounting without fog gates
 	sim.keep_trickle = 0 # exact gold accounting; trickle has its own check
 	# These tests assert exact economy accounting; goblin raids (M3) would
@@ -127,6 +128,8 @@ func _test_tax_round() -> void:
 	sim.buildings[h1].tax = 7
 	sim.buildings[h2].tax = 7
 	var gold_before: int = sim.gold
+	var collected_before: int = sim.tax_collected
+	var deposited_before: int = sim.tax_deposited
 	# One full round: out to the houses, back, deposit.
 	for i in 100:
 		sim.update()
@@ -134,11 +137,13 @@ func _test_tax_round() -> void:
 			break
 	if c.pouch != 0 or c.state != "idle" or c.tile() != sim.keep_pos:
 		_fail("collector never finished the round (state=%s pouch=%d)" % [c.state, c.pouch])
-	if sim.tax_deposited != sim.tax_collected:
-		_fail("collected vs deposited mismatch: %d vs %d" % [sim.tax_collected, sim.tax_deposited])
-	if sim.tax_collected < 14:
-		_fail("collector collected too little: %d" % sim.tax_collected)
-	if sim.gold != gold_before + sim.tax_deposited:
+	var collected: int = sim.tax_collected - collected_before
+	var deposited: int = sim.tax_deposited - deposited_before
+	if deposited != collected:
+		_fail("collected vs deposited mismatch: %d vs %d" % [collected, deposited])
+	if collected < 14:
+		_fail("collector collected too little: %d" % collected)
+	if sim.gold != gold_before + deposited:
 		_fail("gold accounting mismatch")
 	# Rounds keep running on natural accrual; gold invariant must hold at any instant.
 	var deposited_then: int = sim.tax_deposited
@@ -150,7 +155,7 @@ func _test_tax_round() -> void:
 		var t: int = sim.buildings[h].tax
 		if t < 0 or t > sim.HOUSE_TAX_CAP:
 			_fail("tax outside cap bounds: %d" % t)
-	if sim.gold != gold_before + sim.tax_deposited:
+	if sim.gold != gold_before + (sim.tax_deposited - deposited_before):
 		_fail("gold accounting mismatch after accrual")
 
 func _test_delivery_accounting() -> void:
@@ -316,7 +321,7 @@ func _test_repair_jobs() -> void:
 			% [int(sim.buildings[farm].hp), int(sim.buildings[farm].max_hp)])
 	if sim.repairs_done < 1:
 		_fail("completed repair not counted")
-	# Repairs wait while an enemy is close to the structure.
+	# Repairs slow to emergency patching while an enemy is close.
 	sim.buildings[farm].hp = 10
 	var g = AgentC.new()
 	g.setup(sim, "goblin", sim.keep_pos)
@@ -324,13 +329,60 @@ func _test_repair_jobs() -> void:
 	g.hp = 99
 	g.max_hp = 99
 	sim.agents.append(g)
-	if sim._nearest_free_repair(sim.keep_pos) != Vector2i(-1, -1):
-		_fail("peasants sought repairs under a raider's nose")
+	if sim._nearest_free_repair(sim.keep_pos) != farm:
+		_fail("peasants refused to attempt emergency repairs")
 	var before: int = int(sim.buildings[farm].hp)
-	if sim.tick_repair(farm):
-		_fail("repair tick finished while a hostile stood by")
+	for i in sim.REPAIR_THREAT_EVERY - 1:
+		if sim.tick_repair(farm):
+			_fail("emergency repair finished while a hostile stood by")
 	if int(sim.buildings[farm].hp) != before:
-		_fail("repair tick patched a building under threat")
+		_fail("emergency patch landed too quickly under threat")
+	if sim.tick_repair(farm):
+		_fail("emergency repair finished while a hostile stood by")
+	if int(sim.buildings[farm].hp) != before + sim.REPAIR_THREAT_AMOUNT:
+		_fail("emergency patch did not land on its slow cadence")
+	# A fleeing worker must release the repair claim for the idle workforce.
+	sim.agents.erase(g)
+	var fleeing = AgentC.new()
+	fleeing.setup(sim, "peasant", sim.keep_pos + Vector2i(2, 2))
+	fleeing.home = sim.keep_pos
+	fleeing.purpose = AgentC.REPAIR
+	fleeing.target = farm
+	fleeing.state = AgentC.FLEEING
+	sim.agents.append(fleeing)
+	if sim._nearest_free_repair(sim.keep_pos) != farm:
+		_fail("fleeing worker kept a repair claim")
+	p.state = AgentC.IDLE
+	p.purpose = ""
+	p.path = []
+	sim._assign_jobs()
+	if p.purpose != AgentC.REPAIR or p.target != farm:
+		_fail("idle peasant did not take over a fleeing worker's repair")
+	# A failed path must not count as arrival and patch a building from afar.
+	var cut = _make_sim(53)
+	cut.unit_collision = true
+	var unreachable: Vector2i = cut.keep_pos + Vector2i(8, 0)
+	cut.buildings[unreachable] = {"kind": "farm", "complete": true, "tax": 0,
+		"progress": cut.BUILD_WORK_TICKS, "hp": 1, "max_hp": max_hp}
+	for dy in range(-6, 7):
+		for dx in range(-6, 7):
+			if dx == 0 and dy == 0:
+				continue
+			cut.world.set_terrain(unreachable + Vector2i(dx, dy),
+				cut.world.MOUNTAIN)
+	var stranded = AgentC.new()
+	stranded.setup(cut, "peasant", cut.keep_pos)
+	stranded.home = cut.keep_pos
+	cut.agents.append(stranded)
+	if stranded.assign(unreachable, AgentC.REPAIR):
+		_fail("unreachable repair was assigned")
+	if stranded.state != AgentC.IDLE or stranded.purpose != "":
+		_fail("unreachable repair left the worker acting")
+	var afar_hp: int = int(cut.buildings[unreachable].hp)
+	for i in 5:
+		cut.update()
+	if int(cut.buildings[unreachable].hp) != afar_hp:
+		_fail("unreachable repair patched a building from afar")
 
 func _test_flee_thresholds() -> void:
 	# Each fighter's breaking point is varied by a stable nerve roll rather

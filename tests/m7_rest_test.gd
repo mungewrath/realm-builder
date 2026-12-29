@@ -32,6 +32,7 @@ func _make_sim(seed_value: int):
 	sim.attach_world(WorldC)
 	sim.building_padding = false
 	sim.building_footprints = false # compact fixtures; footprints live in sim_test
+	sim.unit_collision = false
 	sim.set_fog_enabled(false)
 	sim.wild_spawn_chance = 0.0
 	sim.wild_respawn_rest_left = 999999
@@ -84,7 +85,7 @@ func _test_content_rows() -> void:
 		_fail("graveyard cost wrong")
 	if KingdomC.BUILD_COSTS.get("sewers", -1) != 200:
 		_fail("sewers cost wrong")
-	if KingdomC.BUILDING_SIZES.get("graveyard", Vector2i.ZERO) != Vector2i(2, 2):
+	if KingdomC.BUILDING_SIZES.get("graveyard", Vector2i.ZERO) != Vector2i(3, 2):
 		_fail("graveyard footprint wrong")
 	if KingdomC.BUILDING_SIZES.get("sewers", Vector2i.ZERO) != Vector2i(1, 1):
 		_fail("sewers footprint wrong")

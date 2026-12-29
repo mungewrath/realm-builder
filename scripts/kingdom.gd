@@ -55,9 +55,17 @@ const RAID_FARM_SIGHT := 18
 # Peasants are fair game too: monsters notice the realm's workers within this
 # range and will fall on them instead of (or alongside) the buildings.
 const PEASANT_SIGHT := 8
-# Peasants will not patch a wall with raiders breathing down their necks:
-# repairs pause while a hostile is this close to the structure.
+# Peasants still attempt repairs with raiders close, but only hasty emergency
+# patching is safe: it is much slower than normal work and cannot outpace a
+# raider hammering at the walls.
 const REPAIR_THREAT_RADIUS := 4
+const REPAIR_THREAT_AMOUNT := 1
+const REPAIR_THREAT_EVERY := 4
+# Purposes that must actually reach their target before entering or working.
+const ARRIVAL_PURPOSES := [AgentC.FARM, AgentC.BUILD, AgentC.REPAIR,
+	AgentC.COLLECT, AgentC.TERRAIN, AgentC.RAID, AgentC.ASSAULT,
+	AgentC.ASSIST, AgentC.RECRUIT, AgentC.SHOP, AgentC.GEAR,
+	AgentC.REST, AgentC.PRAY, AgentC.CAROUSE]
 # Villagers shelter from a warband camped on the keep: apart from the crown's
 # last worker, no new peasants emerge while a hostile is this close to home.
 const PEASANT_SPAWN_THREAT_RADIUS := 6
@@ -106,20 +114,21 @@ const TRIBUTE_TICKS := 200
 const BUILDING_SIZES := {
 	"farm": Vector2i(1, 1),
 	"house": Vector2i(1, 1),
-	"guardhouse": Vector2i(1, 1),
-	"training_hall": Vector2i(2, 1),
-	"tavern": Vector2i(2, 1),
-	"market": Vector2i(2, 1),
-	"shrine": Vector2i(2, 1),
-	"blacksmith": Vector2i(2, 1),
-	"wizard_tower": Vector2i(1, 2),
-	"ranger_hut": Vector2i(2, 1),
-	"mead_hall": Vector2i(2, 1),
-	"herbalist_grove": Vector2i(2, 2),
-	"graveyard": Vector2i(2, 2),
+	"guardhouse": Vector2i(2, 2),
+	"training_hall": Vector2i(3, 2),
+	"tavern": Vector2i(3, 2),
+	"market": Vector2i(3, 2),
+	"shrine": Vector2i(3, 2),
+	"blacksmith": Vector2i(3, 2),
+	"wizard_tower": Vector2i(2, 3),
+	"ranger_hut": Vector2i(3, 2),
+	"mead_hall": Vector2i(3, 2),
+	"herbalist_grove": Vector2i(3, 2),
+	"graveyard": Vector2i(3, 2),
 	"sewers": Vector2i(1, 1),
-	"castle": Vector2i(3, 3),
+	"castle": Vector2i(5, 5),
 }
+const BUILDING_PADDING := 2
 
 const BUILD_COSTS := {
 	"farm": FARM_COST,
@@ -356,7 +365,7 @@ const EXPLORE_DISTANCE_SCALE := 32.0
 # permanently — no re-dimming. Goblins reveal nothing; the wild keeps its
 # secrets. Fog is presentation plus a build gate: the wilds are simulated
 # the same as ever, only unseen. Radii are vars so tests can tweak them.
-const KEEP_REVEAL := 7.0
+const KEEP_REVEAL := 10.0
 const HERO_REVEAL := 4.0
 const WORKER_REVEAL := 2.0
 
@@ -387,6 +396,7 @@ var _edge_cache_version := -1
 var buildings := {}
 var building_padding := true
 var building_footprints := true
+var unit_collision := true
 var seed_starting_buildings := true
 # Tile -> origin index. Building dictionaries are still the source of truth;
 # the cache rebuilds whenever the count or footprint mode changes, so direct
@@ -842,6 +852,7 @@ func set_fog_enabled(on: bool) -> void:
 			if open_tiles[i] == 1:
 				uncharted_open[Vector2i(i % world.SIZE_X, i / world.SIZE_X)] = true
 		landmarks_spotted = 0
+		_stamp_explored(keep_pos, KEEP_REVEAL)
 		_fog_tick()
 	else:
 		_reveal_everything()
@@ -907,6 +918,246 @@ func explored_at(p: Vector2i) -> bool:
 func find_path(from: Vector2i, to: Vector2i, max_depth := -1) -> Array:
 	return world.find_path(from, to, max_depth)
 
+func _friendly_to_enter(a) -> bool:
+	if _removals.has(a):
+		return false
+	return a.kind == "peasant" or a.kind == "collector" or a.kind == "guard" \
+		or (a.kind == "hero" and a.kingdom_owned)
+
+func near_building(a, origin: Vector2i, margin := 2) -> bool:
+	if a.inside == origin:
+		return true
+	if not buildings.has(origin):
+		return false
+	var kind := String(buildings[origin].get("kind", ""))
+	return building_rect(origin, kind).grow(margin).has_point(a.tile())
+
+func at_assigned_target(a, dest: Vector2i, purpose: String) -> bool:
+	# A failed path looks like an empty path, which must not count as arrival
+	# or a worker could enter or repair a structure from across the map.
+	if not ARRIVAL_PURPOSES.has(purpose):
+		return true
+	var origin := building_origin_at(dest)
+	if origin.x >= 0:
+		return near_building(a, origin)
+	return a.tile() == dest or a.adjacent_to(dest)
+
+func can_enter_on_arrival(a, state: String, purpose: String) -> bool:
+	if not unit_collision or not _friendly_to_enter(a):
+		return false
+	if state == AgentC.FLEEING or state == AgentC.RETURNING:
+		return true
+	if state != AgentC.TO_TARGET:
+		return false
+	return purpose == AgentC.FARM or purpose == AgentC.COLLECT \
+		or purpose == AgentC.RECRUIT or purpose == AgentC.SHOP \
+		or purpose == AgentC.GEAR or purpose == AgentC.REST \
+		or purpose == AgentC.PRAY or purpose == AgentC.CAROUSE
+
+func enter_building(a, origin: Vector2i) -> bool:
+	if not unit_collision or not buildings.has(origin) \
+			or not _friendly_to_enter(a):
+		return false
+	a.inside = origin
+	a.pos = Vector2(origin) + Vector2(0.5, 0.5)
+	a.enter_pending = Vector2i(-1, -1)
+	a.exit_pending = Vector2i(-1, -1)
+	a.exit_wait = false
+	a.inside_acted = false
+	a.snap_visual = true
+	a.path = []
+	a.move_dest = origin
+	return true
+
+func leave_building(a, toward := Vector2i(-1, -1)) -> bool:
+	if a.inside.x < 0:
+		return false
+	var origin: Vector2i = a.inside
+	var rect := Rect2i(origin, Vector2i.ONE)
+	if buildings.has(origin):
+		rect = building_rect(origin, String(buildings[origin].get("kind", "")))
+	var target: Vector2i = toward if toward.x >= 0 else origin
+	var t := _free_tile_around_rect(rect, target, a)
+	a.inside = Vector2i(-1, -1)
+	a.enter_pending = Vector2i(-1, -1)
+	a.exit_pending = Vector2i(-1, -1)
+	a.exit_wait = false
+	a.inside_acted = false
+	if t.x < 0:
+		t = _free_tile_near(origin, a, 32)
+	if t.x < 0:
+		t = origin
+	a.pos = Vector2(t) + Vector2(0.5, 0.5)
+	a.snap_visual = true
+	a.path = []
+	return true
+
+func agents_inside(origin: Vector2i) -> Array:
+	var out := []
+	for a in agents:
+		if a.inside == origin and not _removals.has(a):
+			out.append(a)
+	return out
+
+func tile_occupied(p: Vector2i, exclude = null) -> bool:
+	for a in agents:
+		if a == exclude or a.inside.x >= 0 or a.hp <= 0 or _removals.has(a):
+			continue
+		if a.tile() == p:
+			return true
+	return false
+
+func _blocked_tiles(exclude = null, include_units := true) -> Dictionary:
+	var out := {}
+	if not unit_collision:
+		return out
+	_ensure_building_index()
+	for t in _building_tile_index:
+		out[t] = true
+	if include_units:
+		for a in agents:
+			if a == exclude or a.inside.x >= 0 or a.hp <= 0 \
+					or _removals.has(a):
+				continue
+			out[a.tile()] = true
+	return out
+
+func _free_tile_near(center: Vector2i, exclude = null, max_r := 12) -> Vector2i:
+	for r in range(max_r + 1):
+		for y in range(center.y - r, center.y + r + 1):
+			for x in range(center.x - r, center.x + r + 1):
+				if absi(x - center.x) != r and absi(y - center.y) != r:
+					continue
+				var q := Vector2i(x, y)
+				if not world.is_walkable(q):
+					continue
+				if building_origin_at(q).x >= 0:
+					continue
+				if tile_occupied(q, exclude):
+					continue
+				return q
+	return Vector2i(-1, -1)
+
+func free_spawn_tile(spawn: Vector2i) -> Vector2i:
+	if not unit_collision:
+		return spawn
+	var origin := building_origin_at(spawn)
+	if origin.x >= 0:
+		var kind := String(buildings[origin].get("kind", ""))
+		var t := _free_tile_around_rect(building_rect(origin, kind), spawn,
+			null, 1)
+		if t.x >= 0:
+			return t
+	var t := _free_tile_near(spawn, null, 16)
+	return t if t.x >= 0 else spawn
+
+func _free_tile_around_rect(rect: Rect2i, toward: Vector2i, exclude = null,
+		max_ring := 6) -> Vector2i:
+	var candidates := []
+	for ring in range(1, max_ring + 1):
+		for y in range(rect.position.y - ring,
+				rect.position.y + rect.size.y + ring):
+			for x in range(rect.position.x - ring,
+					rect.position.x + rect.size.x + ring):
+				if x > rect.position.x - ring \
+						and x < rect.position.x + rect.size.x + ring - 1 \
+						and y > rect.position.y - ring \
+						and y < rect.position.y + rect.size.y + ring - 1:
+					continue
+				var q := Vector2i(x, y)
+				if not world.is_walkable(q) or building_origin_at(q).x >= 0 \
+						or tile_occupied(q, exclude):
+					continue
+				candidates.append(q)
+		if not candidates.is_empty():
+			var edge := []
+			for q in candidates:
+				var in_x: bool = q.x >= rect.position.x and q.x < rect.end.x
+				var in_y: bool = q.y >= rect.position.y and q.y < rect.end.y
+				if (in_x and (q.y == rect.position.y - 1 or q.y == rect.end.y)) \
+						or (in_y and (q.x == rect.position.x - 1 \
+							or q.x == rect.end.x)):
+					edge.append(q)
+			if not edge.is_empty():
+				candidates = edge
+			break
+	if candidates.is_empty():
+		return Vector2i(-1, -1)
+	candidates.sort_custom(func(a, b):
+		var da := Vector2(a).distance_squared_to(Vector2(toward))
+		var db := Vector2(b).distance_squared_to(Vector2(toward))
+		if da != db:
+			return da < db
+		if a.x != b.x:
+			return a.x < b.x
+		return a.y < b.y)
+	return candidates[0]
+
+func _approach_tile(origin: Vector2i, from: Vector2i, exclude = null) -> Vector2i:
+	var kind := String(buildings.get(origin, {}).get("kind", ""))
+	if kind == "":
+		return origin
+	return _free_tile_around_rect(building_rect(origin, kind), from, exclude)
+
+func path_for(a, dest: Vector2i, max_depth := -1) -> Array:
+	if not unit_collision:
+		a.move_dest = dest
+		return world.find_path(a.tile(), dest, max_depth, {})
+	if a.inside.x >= 0:
+		if dest == a.inside:
+			a.move_dest = dest
+			return []
+		if a.exit_pending != dest:
+			a.exit_pending = dest
+			a.exit_wait = not a.updating and not a.inside_acted
+		a.move_dest = dest
+		return []
+	var from: Vector2i = a.tile()
+	a.move_dest = dest
+	var goal := dest
+	var origin := building_origin_at(dest)
+	if origin.x >= 0:
+		goal = _approach_tile(origin, from, a)
+	elif tile_occupied(dest, a):
+		var free := _free_tile_near(dest, a, 3)
+		if free.x >= 0:
+			goal = free
+	if goal.x < 0:
+		return []
+	return world.find_path(from, goal, max_depth, _blocked_tiles(a))
+
+func repath_agent(a) -> bool:
+	var dest: Vector2i = a.move_dest if a.move_dest.x >= 0 else a.target
+	var p: Array = path_for(a, dest)
+	if p.is_empty():
+		return false
+	a.path = p
+	return true
+
+func _eject_occupants(origin: Vector2i, rect: Rect2i) -> void:
+	for a in agents:
+		if a.inside != origin or _removals.has(a):
+			continue
+		var t := _free_tile_around_rect(rect, origin, a)
+		if t.x < 0:
+			t = _free_tile_near(origin, a, 32)
+		if t.x < 0:
+			t = origin
+		a.inside = Vector2i(-1, -1)
+		a.enter_pending = Vector2i(-1, -1)
+		a.exit_pending = Vector2i(-1, -1)
+		a.exit_wait = false
+		a.inside_acted = false
+		a.pos = Vector2(t) + Vector2(0.5, 0.5)
+		a.snap_visual = true
+		a.path = []
+		a.target = Vector2i(-1, -1)
+		a.move_dest = Vector2i(-1, -1)
+		a.target_agent = null
+		a.purpose = ""
+		a.state = AgentC.IDLE
+		a.fighting = false
+
 func building_max_hp(kind: String) -> int:
 	return int(BUILDING_HEALTH.get(kind, 10))
 
@@ -918,8 +1169,10 @@ func building_size(kind: String) -> Vector2i:
 func building_rect(origin: Vector2i, kind: String) -> Rect2i:
 	# The keep is anchored by its centre (keep_pos); constructed buildings use
 	# the tapped tile as their top-left corner.
-	var offset := -Vector2i.ONE if building_footprints and kind == "castle" \
-		else Vector2i.ZERO
+	var offset := Vector2i.ZERO
+	if building_footprints and kind == "castle":
+		var sz := building_size(kind)
+		offset = -Vector2i((sz.x - 1) / 2, (sz.y - 1) / 2)
 	return Rect2i(origin + offset, building_size(kind))
 
 func building_tiles(origin: Vector2i, kind: String) -> Array:
@@ -959,8 +1212,9 @@ func _building_padding_blocked(origin: Vector2i, kind: String) -> bool:
 	if not building_padding:
 		return false
 	var rect := building_rect(origin, kind)
-	for y in range(rect.position.y - 1, rect.position.y + rect.size.y + 1):
-		for x in range(rect.position.x - 1, rect.position.x + rect.size.x + 1):
+	var pad := BUILDING_PADDING
+	for y in range(rect.position.y - pad, rect.position.y + rect.size.y + pad):
+		for x in range(rect.position.x - pad, rect.position.x + rect.size.x + pad):
 			var q := Vector2i(x, y)
 			if rect.has_point(q):
 				continue
@@ -989,10 +1243,10 @@ func build_block_reason(p: Vector2i, kind := "") -> String:
 				return "Work is already underway there"
 			if not _terrain_allows(kind, world.get_terrain(q)):
 				return "Cannot build there"
-	# Keep a full ring of open ground between buildings, so settlements
-	# breathe and every structure keeps its own patch of land.
+	# Keep open ground between buildings, so settlements breathe and every
+	# structure keeps its own patch of land.
 	if _building_padding_blocked(p, kind):
-		return "Leave a one-tile gap between buildings"
+		return "Leave a two-tile gap between buildings"
 	return ""
 
 func can_build_at(p: Vector2i, kind := "") -> bool:
@@ -1120,8 +1374,15 @@ func tick_repair(p: Vector2i) -> bool:
 	if hp >= max_hp:
 		return true
 	if _hostile_near(p, REPAIR_THREAT_RADIUS):
-		return false
-	hp = mini(max_hp, hp + REPAIR_AMOUNT)
+		var hold: int = int(b.get("repair_hold", 0)) + 1
+		if hold < REPAIR_THREAT_EVERY:
+			b.repair_hold = hold
+			return false
+		b.repair_hold = 0
+		hp = mini(max_hp, hp + REPAIR_THREAT_AMOUNT)
+	else:
+		b.repair_hold = 0
+		hp = mini(max_hp, hp + REPAIR_AMOUNT)
 	b.hp = hp
 	if hp < max_hp:
 		return false
@@ -1280,7 +1541,7 @@ func _seed_starting_buildings() -> void:
 	# on open ground within a short walk of the keep.
 	for kind in ["farm", "house"]:
 		var placed := false
-		for r in range(1, 8):
+		for r in range(1, 11):
 			for x in range(-r, r + 1):
 				for y in range(-r, r + 1):
 					if abs(x) + abs(y) != r:
@@ -1545,7 +1806,7 @@ func _undead_tick() -> void:
 			var den := _nearest_den(a.tile())
 			if den.x >= 0:
 				a.quest_den = den
-				a.assign(den_doorstep(den, a.tile()), AgentC.ASSAULT)
+				a.assign(den_assault_tile(den, a.tile(), a), AgentC.ASSAULT)
 				continue
 			var foe = _nearest_foe_near(a, a.home, 18)
 			if foe != null:
@@ -1570,7 +1831,8 @@ func _nearest_foe_near(from_agent, center: Vector2i, radius: int):
 	var best_d := INF
 	var r2 := radius * radius
 	for e in agents:
-		if e == from_agent or e.hp <= 0 or _removals.has(e):
+		if e == from_agent or e.hp <= 0 or _removals.has(e) \
+				or e.inside.x >= 0:
 			continue
 		if not _is_hostile_agent(e):
 			continue
@@ -1586,7 +1848,8 @@ func _nearest_living_near(from_agent, center: Vector2i, radius: int):
 	var best_d := INF
 	var r2 := radius * radius
 	for e in agents:
-		if e == from_agent or e.hp <= 0 or _removals.has(e):
+		if e == from_agent or e.hp <= 0 or _removals.has(e) \
+				or e.inside.x >= 0:
 			continue
 		if not e.kingdom_owned:
 			continue
@@ -1659,6 +1922,9 @@ func undead_assault_tick(u) -> void:
 	if not dens.has(u.quest_den):
 		u.state = AgentC.IDLE
 		u.purpose = ""
+		return
+	if not _close_on_den(u, u.quest_den):
+		u.work_left = 2
 		return
 	u.work_left = 1
 
@@ -1837,16 +2103,13 @@ func _assign_jobs() -> void:
 		if a.kind != "peasant" or a.state != AgentC.IDLE:
 			continue
 		var site := _nearest_free_site(a.tile())
-		if site.x >= 0:
-			a.assign(site, AgentC.BUILD)
+		if site.x >= 0 and a.assign(site, AgentC.BUILD):
 			continue
 		var repair := _nearest_free_repair(a.tile())
-		if repair.x >= 0:
-			a.assign(repair, AgentC.REPAIR)
+		if repair.x >= 0 and a.assign(repair, AgentC.REPAIR):
 			continue
 		var work := _nearest_free_terrain(a.tile())
-		if work.x >= 0:
-			a.assign(work, AgentC.TERRAIN)
+		if work.x >= 0 and a.assign(work, AgentC.TERRAIN):
 			continue
 		var farm := _nearest_free_farm(a.tile())
 		if farm.x >= 0:
@@ -1870,7 +2133,8 @@ func _route_collector() -> void:
 
 func _claimed(target: Vector2i, purpose: String) -> bool:
 	for a in agents:
-		if a.purpose == purpose and a.target == target and a.state != AgentC.IDLE:
+		if a.purpose == purpose and a.target == target \
+				and (a.state == AgentC.TO_TARGET or a.state == AgentC.ACTING):
 			return true
 	return false
 
@@ -1910,8 +2174,6 @@ func _nearest_free_repair(from: Vector2i) -> Vector2i:
 		var hp: int = int(b.get("hp", max_hp))
 		if hp >= max_hp:
 			continue
-		if _hostile_near(p, REPAIR_THREAT_RADIUS):
-			continue
 		var d := Vector2(p).distance_squared_to(Vector2(from))
 		if d < best_d:
 			best_d = d
@@ -1921,7 +2183,8 @@ func _nearest_free_repair(from: Vector2i) -> Vector2i:
 func _farm_workers(p: Vector2i) -> int:
 	var n := 0
 	for a in agents:
-		if a.purpose == AgentC.FARM and a.target == p and a.state != AgentC.IDLE:
+		if a.purpose == AgentC.FARM and a.target == p \
+				and a.state != AgentC.IDLE and a.state != AgentC.FLEEING:
 			n += 1
 	return n
 
@@ -2052,6 +2315,45 @@ func _try_spawn_den() -> bool:
 	dens_spawned += 1
 	den_respawn_rest_left = den_respawn_rest + rng.randi_range(0, 180)
 	last_event = "A new goblin den stirs in the wilds!"
+	return true
+
+func siege_tile_for(den: Vector2i, from: Vector2i, exclude = null) -> Vector2i:
+	# A free walkable tile in the ring the siege step counts, closest to the
+	# assailant. If every approach is held, there is no tile to move to yet.
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for d in world.DIRS_ALL:
+		var n: Vector2i = den + d
+		if not world.is_walkable(n) or building_origin_at(n).x >= 0 \
+				or tile_occupied(n, exclude):
+			continue
+		var dist := Vector2(n).distance_squared_to(Vector2(from))
+		if dist < best_d:
+			best_d = dist
+			best = n
+	return best
+
+func den_assault_tile(den: Vector2i, from: Vector2i, exclude = null) -> Vector2i:
+	var t := siege_tile_for(den, from, exclude)
+	return t if t.x >= 0 else den_doorstep(den, from)
+
+func _close_on_den(a, den: Vector2i) -> bool:
+	# Assailants whose first approach is blocked can end up working from a
+	# free tile outside the siege ring. Keep trying to close in as the
+	# defenders move rather than settling there forever.
+	if a.adjacent_to(den):
+		return true
+	var t := siege_tile_for(den, a.tile(), a)
+	if t.x < 0:
+		return false
+	var p: Array = path_for(a, t)
+	if p.is_empty():
+		return false
+	a.purpose = AgentC.ASSAULT
+	a.target = t
+	a.move_dest = t
+	a.state = AgentC.TO_TARGET
+	a.path = p
 	return true
 
 func den_doorstep(den: Vector2i, from: Vector2i) -> Vector2i:
@@ -2426,7 +2728,9 @@ func _remove_building(p: Vector2i) -> Dictionary:
 			"sewers":
 				sewers = maxi(0, sewers - 1)
 				_remove_home_agents(p, ["rat"])
+	var rect := building_rect(p, String(b.get("kind", "")))
 	buildings.erase(p)
+	_eject_occupants(p, rect)
 	return b
 
 func _remove_home_agents(home_pos: Vector2i, kinds: Array) -> void:
@@ -2504,7 +2808,7 @@ func _assign_guards() -> void:
 				var t: Vector2i = quarry.tile()
 				if t != g.target:
 					g.target = t
-					g.path = find_path(g.tile(), t)
+					g.path = path_for(g, t)
 			continue
 		if g.state != AgentC.IDLE:
 			continue
@@ -3151,7 +3455,7 @@ func _predator_claim_kill(target) -> void:
 	best.target_agent = null
 	best.state = AgentC.RETURNING
 	best.purpose = AgentC.HUNT
-	best.path = find_path(best.tile(), best.home)
+	best.path = path_for(best, best.home)
 	hunts_made += 1
 
 func _wild_creatures_tick() -> void:
@@ -3182,7 +3486,7 @@ func _wild_creatures_tick() -> void:
 			else:
 				if quarry.tile() != a.target or a.path.is_empty():
 					a.target = quarry.tile()
-					a.path = find_path(a.tile(), a.target)
+					a.path = path_for(a, a.target)
 				a.state = AgentC.TO_TARGET
 			continue
 		if a.state != AgentC.IDLE:
@@ -3508,7 +3812,7 @@ func _bandit_tick() -> void:
 			elif not a.adjacent_to(quarry.tile()):
 				if quarry.tile() != a.target:
 					a.target = quarry.tile()
-					a.path = find_path(a.tile(), a.target)
+					a.path = path_for(a, a.target)
 			continue
 		if a.state != AgentC.IDLE:
 			continue
@@ -3536,7 +3840,7 @@ func _pick_mug_victim(bandit, purses: Array):
 	var best_d := INF
 	var reach_sq: int = bandit_reach * bandit_reach
 	for a in purses:
-		if a.kind != "collector":
+		if a.kind != "collector" or a.inside.x >= 0:
 			continue
 		var d := Vector2(a.tile()).distance_squared_to(Vector2(bandit.home))
 		if d > reach_sq or d >= best_d:
@@ -3546,7 +3850,7 @@ func _pick_mug_victim(bandit, purses: Array):
 	if best != null:
 		return best
 	for a in purses:
-		if a.kind != "hero":
+		if a.kind != "hero" or a.inside.x >= 0:
 			continue
 		var d := Vector2(a.tile()).distance_squared_to(Vector2(bandit.home))
 		if d > reach_sq or d >= best_d:
@@ -3569,7 +3873,7 @@ func bandit_mug(b) -> void:
 		bandit_mugs += 1
 		last_event = "Bandits rob a purse on the road!"
 	b.state = AgentC.RETURNING
-	b.path = find_path(b.tile(), b.home)
+	b.path = path_for(b, b.home)
 
 func _spawn_bandit(den_pos: Vector2i) -> void:
 	var a = AgentC.new()
@@ -4191,10 +4495,13 @@ func _hero_aggro_tick() -> void:
 	# regardless, and a siege stays committed rather than chasing strays.
 	var hostiles := []
 	for e in agents:
-		if _is_hostile_agent(e) and e.hp > 0 and not _removals.has(e):
+		if _is_hostile_agent(e) and e.hp > 0 and not _removals.has(e) \
+				and e.inside.x < 0:
 			hostiles.append(e)
 	for a in agents:
 		if a.kind != "hero" or not a.kingdom_owned:
+			continue
+		if a.inside.x >= 0:
 			continue
 		if a.state == AgentC.FLEEING or a.fighting:
 			continue
@@ -4218,6 +4525,8 @@ func _nearest_visible_foe(h, hostiles: Array):
 	var best = null
 	var best_d := INF
 	for e in hostiles:
+		if e.inside.x >= 0:
+			continue
 		if not explored_at(e.tile()):
 			continue # no line of sight through the fog
 		var d: float = Vector2(h.tile()).distance_to(Vector2(e.tile()))
@@ -4368,7 +4677,7 @@ func _hero_resume(h) -> bool:
 	match h.goal:
 		"bounty", "smite":
 			h.quest_den = h.goal_target
-			h.assign(den_doorstep(h.goal_target, from), AgentC.ASSAULT)
+			h.assign(den_assault_tile(h.goal_target, from, h), AgentC.ASSAULT)
 		"explore", "explore_bounty":
 			h.assign(h.goal_target, AgentC.EXPLORE)
 		"treasure":
@@ -4425,11 +4734,11 @@ func _hero_decide(h) -> void:
 		"smite":
 			var den := _nearest_den(from)
 			h.quest_den = den
-			h.assign(den_doorstep(den, from), AgentC.ASSAULT)
+			h.assign(den_assault_tile(den, from, h), AgentC.ASSAULT)
 		"bounty":
 			var den := _best_bounty(from)
 			h.quest_den = den
-			h.assign(den_doorstep(den, from), AgentC.ASSAULT)
+			h.assign(den_assault_tile(den, from, h), AgentC.ASSAULT)
 		"treasure":
 			h.assign(_nearest_pile(from), AgentC.TREASURE)
 		"protect":
@@ -4507,7 +4816,7 @@ func dismiss_hero(h) -> bool:
 	h.purpose = AgentC.LEAVE
 	h.target = target
 	h.state = AgentC.TO_TARGET
-	h.path = find_path(h.tile(), target)
+	h.path = path_for(h, target)
 	if h.path.is_empty():
 		hero_leave(h)
 	else:
@@ -4729,6 +5038,9 @@ func hero_assault_tick(h) -> void:
 		_hero_finish(h)
 		last_event = "The %s's work at the den is done" % HERO_CLASSES[h.hero_class].title
 		return
+	if not _close_on_den(h, h.quest_den):
+		h.work_left = 2
+		return
 	h.work_left = 1
 
 func _is_hostile_agent(a) -> bool:
@@ -4751,7 +5063,8 @@ func _is_predator_creature(a) -> bool:
 
 func _creature_prey_target(a, other) -> bool:
 	# Predators prey on wildlife, goblins, or people, whichever is closest.
-	if not _is_predator_creature(a) or other == a or other.hp <= 0 or _removals.has(other):
+	if not _is_predator_creature(a) or other == a or other.hp <= 0 \
+			or _removals.has(other) or other.inside.x >= 0:
 		return false
 	if other.kind == "creature":
 		return other.species != a.species
@@ -4779,11 +5092,14 @@ func adjacent_foes(a) -> int:
 	# wild's raiders in, and every hostile thing hems the defenders in.
 	# Predators also lock with whatever they are preying on.
 	var n := 0
+	if a.inside.x >= 0:
+		return n
 	var a_hostile := _is_hostile_agent(a)
 	var a_defender := _is_defender_agent(a)
 	var a_pred := _is_predator_creature(a)
 	for other in agents:
-		if other == a or not other.adjacent_to(a.tile()):
+		if other == a or other.inside.x >= 0 \
+				or not other.adjacent_to(a.tile()):
 			continue
 		if a_hostile and (_is_defender_agent(other) \
 				or (other.kingdom_owned and other.kind == "peasant" \
@@ -4853,7 +5169,7 @@ func _combat_step() -> void:
 	var defenders := []
 	var predators := []
 	for a in agents:
-		if a.hp <= 0 or _removals.has(a):
+		if a.hp <= 0 or _removals.has(a) or a.inside.x >= 0:
 			continue
 		if _is_hostile_agent(a):
 			hostiles.append(a)
@@ -4864,6 +5180,8 @@ func _combat_step() -> void:
 	# Spatial bucketing keeps the adjacency checks from becoming O(n^2).
 	var by_tile := {}
 	for a in agents:
+		if a.inside.x >= 0:
+			continue
 		var t: Vector2i = a.tile()
 		if not by_tile.has(t):
 			by_tile[t] = []
