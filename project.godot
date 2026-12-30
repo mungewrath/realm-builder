@@ -14,6 +14,10 @@ config/features=PackedStringArray("4.7")
 
 pointing/emulate_mouse_from_touch=true
 
+[gui]
+
+theme/custom_font="res://fonts/DejaVuSans.ttf"
+
 [display]
 
 window/size/viewport_width=1280

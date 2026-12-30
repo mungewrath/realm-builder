@@ -46,6 +46,10 @@ mv /tmp/godot_tpz/templates/* ~/.local/share/godot/export_templates/4.7.2.stable
 ## Common commands (from the repo root)
 
 ```sh
+# Import project assets (builds .godot/ cache; needed once after clone
+# before running individual tests or exporting)
+godot --headless --import
+
 # Run the whole suite (long suites can take a few minutes)
 ./run_tests.sh
 # Quick shallow validation (skips long-running suites)
@@ -94,7 +98,11 @@ godot --headless --script tests/manual_test.gd
 # export/import, live + pre-game application, settings screen build)
 godot --headless --script tests/settings_test.gd
 
-# First editor scan (builds .godot/ cache, registers class_name)
+# Run the font tests (bundled default font present + glyph coverage for
+# all non-ASCII characters used in UI text, manual and scenes)
+godot --headless --script tests/font_test.gd
+
+# First editor scan (builds .godot/ cache)
 godot --headless --editor --quit
 
 # Run the game headless for a few frames (sanity check)
@@ -102,6 +110,7 @@ godot --headless --quit-after 5
 
 # Export the web build (target dir must exist)
 mkdir -p builds/web
+godot --headless --import
 godot --headless --export-release "Web" builds/web/index.html
 ```
 
@@ -147,8 +156,10 @@ unattended, enable linger: `sudo loginctl enable-linger $USER`.
 ## Project layout
 
 ```
-project.godot          Godot project config (gl_compatibility renderer)
+project.godot          Godot project config (gl_compatibility renderer; bundled font)
 MANUAL.md              Player manual (also loaded by the in-game book button)
+fonts/DejaVuSans.ttf   Bundled default UI font (project-wide via gui/theme/custom_font)
+fonts/LICENSE-DejaVu.txt  Font license (Bitstream Vera / DejaVu, permissive)
 scenes/main.tscn       Main scene (UI + game view)
 scripts/kingdom.gd     Pure simulation logic (no UI dependencies)
 scripts/agents.gd      Pure sim agents: peasants, tax collector, goblin raiders, guards, heroes, wild creatures
@@ -178,6 +189,7 @@ tests/halls_test.gd    Headless hall tests (new buildings, production, classes)
 tests/hero_progression_test.gd  Headless progression tests (activity XP, combat tuning, gear shopping)
 tests/m7_rest_test.gd  Headless graveyard/necromancer, sewer/plague, tribute tests
 tests/manual_test.gd   Headless manual presence/section/render tests
+tests/font_test.gd     Bundled font presence + glyph coverage for all UI text
 server/serve_https.py  LAN HTTPS server for the web build
 builds/web/            Exported web build (regenerable, not committed)
 export_presets.cfg     Web export preset (thread support off)

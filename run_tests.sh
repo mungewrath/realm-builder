@@ -15,10 +15,14 @@ fi
 mkdir -p /tmp/majesty-testout
 fail=0
 
+# Headless --script runs do not scan imports; make sure imported assets
+# (the bundled font) exist before tests load them.
+godot --headless --import > /dev/null 2>&1 || true
+
 if [ "$quick" -eq 1 ]; then
-	tests="sim agents inspect raids heroes combat_ui manual settings"
+	tests="sim agents inspect raids heroes combat_ui manual settings font"
 else
-	tests="sim agents inspect raids heroes combat_ui fog ecology factions terrain halls hero_progression m7_rest manual settings"
+	tests="sim agents inspect raids heroes combat_ui fog ecology factions terrain halls hero_progression m7_rest manual settings font"
 fi
 
 for t in $tests; do
