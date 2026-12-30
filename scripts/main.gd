@@ -6,8 +6,10 @@ const ManualC = preload("res://scripts/manual.gd")
 const ManualButtonC = preload("res://scripts/manual_button.gd")
 const SettingsC = preload("res://scripts/game_settings.gd")
 const SettingsScreenC = preload("res://scripts/settings_screen.gd")
+const GameSaveC = preload("res://scripts/game_save.gd")
 
 const SIDE_PANEL_MIN_WIDTH := 900.0
+const AUTOSAVE_INTERVAL := 60.0
 
 var sim = load("res://scripts/kingdom.gd").new()
 var build_mode := ""
@@ -69,6 +71,13 @@ var game_world = null
 var game_started := false
 var tune_button: Button
 var _save_timer: Timer
+var save_manager = GameSaveC.new()
+var autosave_timer: Timer
+var main_menu: PanelContainer
+var menu_status: Label
+var menu_new_button: Button
+var menu_load_button: Button
+var menu_settings_button: Button
 
 @onready var map_view := %MapView
 @onready var res_label: Label = %ResLabel
@@ -124,6 +133,7 @@ func _ready() -> void:
 	_build_speed_panel()
 	_build_tune_button()
 	_build_settings_screen()
+	_build_main_menu()
 	hero_roster_button.pressed.connect(_toggle_hero_roster)
 	get_viewport().size_changed.connect(_layout_inspect_panel)
 	get_viewport().size_changed.connect(_layout_event_log)
@@ -139,11 +149,21 @@ func _ready() -> void:
 	_save_timer.wait_time = 0.5
 	_save_timer.timeout.connect(func() -> void: settings.save_user())
 	add_child(_save_timer)
+	autosave_timer = Timer.new()
+	autosave_timer.wait_time = AUTOSAVE_INTERVAL
+	autosave_timer.timeout.connect(_autosave)
+	add_child(autosave_timer)
+	settings_screen.set_has_save(save_manager.has_save())
+	_show_main_menu()
+	if get_tree().has_meta("majesty_restart_realm") and bool(get_tree().get_meta("majesty_restart_realm")):
+		get_tree().remove_meta("majesty_restart_realm")
+		call_deferred("_start_game")
 	_refresh()
 
 func _start_game() -> void:
 	if game_started:
 		settings_screen.visible = false
+		main_menu.visible = false
 		return
 	game_started = true
 	settings.apply_to(sim, game_world, false)
@@ -157,8 +177,67 @@ func _start_game() -> void:
 	fog_check.set_pressed_no_signal(sim.fog_enabled)
 	get_node("UI/Root").visible = true
 	settings_screen.visible = false
+	settings_screen.set_in_game(true)
+	main_menu.visible = false
 	tick_timer.start()
+	autosave_timer.start()
 	_refresh()
+
+func _save_now() -> bool:
+	if not game_started:
+		return false
+	var err: Error = save_manager.save_game(sim, game_world)
+	if settings_screen != null:
+		settings_screen.set_has_save(save_manager.has_save())
+		settings_screen.set_status("Realm saved." if err == OK \
+			else "Could not save the realm.")
+	return err == OK
+
+func _autosave() -> void:
+	if not game_started:
+		return
+	save_manager.save_game(sim, game_world)
+	if settings_screen != null:
+		settings_screen.set_has_save(save_manager.has_save())
+
+func _load_game() -> bool:
+	if save_manager == null or not save_manager.has_save():
+		return false
+	var loaded: Dictionary = save_manager.load_game(settings)
+	if loaded.is_empty():
+		if settings_screen != null:
+			settings_screen.set_status("The saved realm could not be loaded.")
+		return false
+	build_mode = ""
+	_clear_placement()
+	_close_inspect()
+	_close_manual()
+	_close_event_log()
+	_close_hero_roster()
+	sim = loaded.sim
+	game_world = loaded.world
+	game_started = true
+	main_menu.visible = false
+	map_view.visible = true
+	map_view.setup(game_world, sim)
+	map_view.set_tick_length(1.0 / sim_speed)
+	map_view.center_on(sim.keep_pos)
+	if minimap != null:
+		get_node("UI/Root").remove_child(minimap)
+		minimap.queue_free()
+		minimap = null
+	_build_minimap()
+	fog_check.set_pressed_no_signal(sim.fog_enabled)
+	get_node("UI/Root").visible = true
+	settings_screen.visible = false
+	settings_screen.set_in_game(true)
+	settings_screen.set_has_save(true)
+	settings_screen.set_status("Saved realm loaded with current settings.")
+	tick_timer.start()
+	autosave_timer.start()
+	_refresh()
+	_refresh_inspect()
+	return true
 
 func _build_tune_button() -> void:
 	tune_button = Button.new()
@@ -188,10 +267,107 @@ func _build_settings_screen() -> void:
 	settings_screen.offset_top = 10.0
 	settings_screen.offset_bottom = -10.0
 	settings_screen.setup(settings, false)
+	settings_screen.visible = false
 	settings_screen.start_requested.connect(_on_settings_start)
-	settings_screen.restart_requested.connect(func() -> void: get_tree().reload_current_scene())
+	settings_screen.restart_requested.connect(_on_restart_requested)
+	settings_screen.load_requested.connect(_load_game)
+	settings_screen.save_requested.connect(_save_now)
 	settings_screen.changed.connect(_on_setting_changed)
 	settings_screen.changed_all.connect(_on_settings_changed_all)
+
+func _build_main_menu() -> void:
+	main_menu = PanelContainer.new()
+	main_menu.name = "MainMenu"
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.06, 0.07, 0.1, 1.0)
+	main_menu.add_theme_stylebox_override("panel", bg)
+	get_node("UI").add_child(main_menu)
+	main_menu.anchor_left = 0.0
+	main_menu.anchor_right = 1.0
+	main_menu.anchor_top = 0.0
+	main_menu.anchor_bottom = 1.0
+	var center := CenterContainer.new()
+	var card := PanelContainer.new()
+	var card_style := StyleBoxFlat.new()
+	card_style.bg_color = Color(0.09, 0.1, 0.14, 0.98)
+	card_style.set_corner_radius_all(10)
+	card_style.content_margin_left = 36.0
+	card_style.content_margin_right = 36.0
+	card_style.content_margin_top = 28.0
+	card_style.content_margin_bottom = 28.0
+	card.add_theme_stylebox_override("panel", card_style)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	var title := Label.new()
+	title.text = "Realm Builder"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 44)
+	vb.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "Raise a kingdom. Guide it indirectly. Survive the wilds."
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle.add_theme_font_size_override("font_size", 18)
+	subtitle.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
+	vb.add_child(subtitle)
+	menu_new_button = _menu_button("New Game")
+	menu_new_button.name = "NewGameButton"
+	menu_new_button.pressed.connect(_on_new_game_pressed)
+	vb.add_child(menu_new_button)
+	menu_load_button = _menu_button("Load Game")
+	menu_load_button.name = "LoadGameButton"
+	menu_load_button.pressed.connect(_on_load_game_pressed)
+	vb.add_child(menu_load_button)
+	menu_settings_button = _menu_button("Game Settings")
+	menu_settings_button.name = "GameSettingsButton"
+	menu_settings_button.pressed.connect(_on_menu_settings_pressed)
+	vb.add_child(menu_settings_button)
+	menu_status = Label.new()
+	menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	menu_status.add_theme_font_size_override("font_size", 16)
+	menu_status.add_theme_color_override("font_color", Color(0.82, 0.55, 0.45))
+	menu_status.visible = false
+	vb.add_child(menu_status)
+	card.add_child(vb)
+	center.add_child(card)
+	main_menu.add_child(center)
+	card.custom_minimum_size.x = 360.0
+
+func _menu_button(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(320, 58)
+	b.add_theme_font_size_override("font_size", 24)
+	return b
+
+func _show_main_menu() -> void:
+	if main_menu == null:
+		return
+	var has_save: bool = save_manager != null and save_manager.has_save()
+	main_menu.visible = true
+	settings_screen.visible = false
+	settings_screen.set_in_game(false)
+	menu_load_button.disabled = not has_save
+	menu_load_button.tooltip_text = "Resume the saved realm using the current settings." \
+		if has_save else "No saved realm yet."
+	menu_status.visible = false
+	menu_status.text = ""
+
+func _on_new_game_pressed() -> void:
+	main_menu.visible = false
+	_start_game()
+
+func _on_load_game_pressed() -> void:
+	main_menu.visible = false
+	if not _load_game():
+		_show_main_menu()
+		menu_status.text = "No saved realm could be loaded."
+		menu_status.visible = true
+
+func _on_menu_settings_pressed() -> void:
+	main_menu.visible = false
+	_open_settings()
 
 func _open_settings() -> void:
 	if settings_screen == null:
@@ -207,7 +383,12 @@ func _on_settings_start() -> void:
 	if game_started:
 		settings_screen.visible = false
 	else:
-		_start_game()
+		_show_main_menu()
+
+func _on_restart_requested() -> void:
+	settings.save_user()
+	get_tree().set_meta("majesty_restart_realm", true)
+	get_tree().reload_current_scene()
 
 func _on_setting_changed(_key: String, _value) -> void:
 	settings.apply_to(sim, game_world, game_started)

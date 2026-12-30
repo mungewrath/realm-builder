@@ -110,6 +110,20 @@ var _pinch_anchor := Vector2.ZERO
 var _pinch_world := Vector2.ZERO
 
 func setup(w, sim_ref) -> void:
+	for key in _chunks.keys():
+		_free_chunk(key)
+	_chunks.clear()
+	_prev_positions.clear()
+	_prev_inside.clear()
+	_prev_inside_rects.clear()
+	_prev_visual.clear()
+	_combat_floaters.clear()
+	_fog_texture = null
+	_terrain_version = -1
+	_fog_version = -1
+	_fog_enabled = false
+	_fog_pending = false
+	_feedback_tick = -1
 	world = w
 	sim = sim_ref
 	buildings = sim.buildings

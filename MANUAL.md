@@ -21,9 +21,13 @@ Realm Builder is an indirect kingdom sim. You do not command heroes or choose th
 - **Tune:** the button beside Dev reopens the settings screen mid-game.
 - **Manual:** the book button in the bottom-right corner opens this manual at any time.
 
+## Main Menu
+
+When the game opens you see the main menu: **New Game** starts a fresh realm, **Load Game** resumes a saved one when a save exists, and **Game Settings** opens the tuning screen before you begin. The settings screen's **Back to Menu** returns here so you can adjust values and then start.
+
 ## Tuning the Realm (Settings)
 
-Before a realm begins, a settings screen appears. Its values are grouped into pages: starting conditions and the wilderness, the economy and building costs, hall production, heroes, combat, wildlife and dens, factions and plague, and sight and fog. On a computer most values can be nudged with a slider or typed precisely. On a phone or tablet, tap a value to open a large number pad (with step buttons) so nothing changes while you scroll, and booleans are simple On/Off buttons. Most values take effect immediately, even mid-game through the **Tune** button.
+Open **Game Settings** from the main menu, or **Tune** during a realm. Its values are grouped into pages: starting conditions and the wilderness, the economy and building costs, hall production, heroes, combat, wildlife and dens, factions and plague, and sight and fog. On a computer most values can be nudged with a slider or typed precisely. On a phone or tablet, tap a value to open a large number pad (with step buttons) so nothing changes while you scroll, and booleans are simple On/Off buttons. Most values take effect immediately, even mid-game through the **Tune** button.
 
 Values marked **(restart)** describe the realm itself — the wilderness layout, the starting purse and people, building footprints, and similar foundations. Changing one stores the new value right away; press **Restart Realm** (or start a fresh realm) to play under it. Everything else — prices, pacing, hero growth, raid pressure, plague risk — applies as you adjust it, so you can feel a change and readjust in the same session.
 
@@ -35,6 +39,12 @@ Two buttons exist for sharing a tuned balance:
 - **Import pasted settings** applies a settings file's values, so a balance tuned elsewhere can be dropped straight in.
 
 The shipped defaults are the values the game was balanced around; tuning is for experimentation, and nothing here is required to play.
+
+## Saving and Loading
+
+A running realm is saved automatically in the background at regular intervals. When a saved realm exists, **Load Game** on the main menu — or **Load Saved Realm** in the in-game settings — resumes it after reopening the game or before starting a new realm.
+
+A saved realm stores the state of the world and its people — terrain, buildings, heroes, lairs, charted ground, and the realm's progress — but it does not freeze your tuning values. Loading applies whatever settings you currently have selected, so a realm resumed after a tuning change uses the new rules instead of the ones in effect when it was saved. Older saves remain usable as new settings and state are added: anything missing from an older save falls back to the current defaults. There is no away-time simulation; the realm resumes exactly where it was left.
 
 ## The Core Loop
 

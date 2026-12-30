@@ -98,6 +98,13 @@ godot --headless --script tests/manual_test.gd
 # export/import, live + pre-game application, settings screen build)
 godot --headless --script tests/settings_test.gd
 
+# Run the save/load tests (state round-trip, current settings on load,
+# older saves missing fields, on-disk slot)
+godot --headless --script tests/save_test.gd
+
+# Run the main menu tests (initial menu, settings navigation, New Game, Load Game)
+godot --headless --script tests/menu_test.gd
+
 # Run the font tests (bundled default font present + glyph coverage for
 # all non-ASCII characters used in UI text, manual and scenes)
 godot --headless --script tests/font_test.gd
@@ -172,6 +179,8 @@ scripts/game_settings.gd Settings schema + layered persistence (code <
                          values; browser localStorage on web) + apply/export
 scripts/settings_screen.gd Pre-game/in-game tuning screen (expandable
                          sections built from the settings schema)
+scripts/game_save.gd   Save/load state snapshot (no tuning values; load
+                         applies current settings; tolerant of older saves)
 settings/game_settings.cfg Shipped tuning defaults (committed; regenerate
                          via the settings screen's Export button)
 scripts/main.gd        View layer: wires UI to the sim
@@ -189,6 +198,7 @@ tests/halls_test.gd    Headless hall tests (new buildings, production, classes)
 tests/hero_progression_test.gd  Headless progression tests (activity XP, combat tuning, gear shopping)
 tests/m7_rest_test.gd  Headless graveyard/necromancer, sewer/plague, tribute tests
 tests/manual_test.gd   Headless manual presence/section/render tests
+tests/menu_test.gd     Headless main menu/navigation tests
 tests/font_test.gd     Bundled font presence + glyph coverage for all UI text
 server/serve_https.py  LAN HTTPS server for the web build
 builds/web/            Exported web build (regenerable, not committed)

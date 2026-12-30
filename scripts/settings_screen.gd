@@ -22,6 +22,8 @@ extends PanelContainer
 
 signal start_requested
 signal restart_requested
+signal load_requested
+signal save_requested
 signal changed(key, value)
 signal changed_all
 
@@ -46,6 +48,9 @@ var _status: Label
 var _subtitle: Label
 var _start_button: Button
 var _restart_button: Button
+var _load_button: Button
+var _save_button: Button
+var _has_save := false
 var _import_edit: TextEdit
 var _syncing := false
 var _built := false
@@ -107,6 +112,12 @@ func _connect_viewport() -> void:
 
 func set_in_game(on: bool) -> void:
 	in_game = on
+	if _built:
+		_apply_mode()
+
+
+func set_has_save(has_save: bool) -> void:
+	_has_save = has_save
 	if _built:
 		_apply_mode()
 
@@ -255,9 +266,14 @@ func _apply_page_visibility() -> void:
 
 func _apply_mode() -> void:
 	if _start_button != null:
-		_start_button.text = "Close" if in_game else "Start Realm"
+		_start_button.text = "Close" if in_game else "Back to Menu"
 	if _restart_button != null:
 		_restart_button.visible = in_game
+	if _load_button != null:
+		_load_button.visible = _has_save and in_game
+		_load_button.disabled = not _has_save
+	if _save_button != null:
+		_save_button.visible = in_game
 
 
 # --- Building the pages -----------------------------------------------------------
@@ -290,7 +306,15 @@ func _build() -> void:
 	_restart_button.tooltip_text = "Reload with the current settings (world and start values apply)."
 	_restart_button.pressed.connect(func() -> void: restart_requested.emit())
 	head.add_child(_restart_button)
-	_start_button = _make_button("Start Realm", 48)
+	_save_button = _make_button("Save Now", 48)
+	_save_button.tooltip_text = "Write the current realm to the save slot."
+	_save_button.pressed.connect(func() -> void: save_requested.emit())
+	head.add_child(_save_button)
+	_load_button = _make_button("Load Saved Realm", 48)
+	_load_button.tooltip_text = "Resume the saved realm using the current settings."
+	_load_button.pressed.connect(func() -> void: load_requested.emit())
+	head.add_child(_load_button)
+	_start_button = _make_button("Back to Menu", 48)
 	_start_button.custom_minimum_size.x = 170.0 * _ui_scale
 	_start_button.pressed.connect(func() -> void: start_requested.emit())
 	head.add_child(_start_button)

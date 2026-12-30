@@ -639,7 +639,9 @@ the gear economy, then the double-edged diplomacy/necromancy pass.
 
 ## M8 — Session layer & polish
 
-- Save/load (pause + place buildings; autosave; no away-simulation).
+- Save/load (pause + place buildings; autosave; no away-simulation). (built:
+  state snapshot only; loaded realms apply the current settings, autosave runs
+  on a real-time timer, older saves tolerate missing fields).
 - Chronicle log (readable on demand).
 - Season/events cycle; difficulty tuning to the 10-15 minute session target;
   soft-fail audit.
