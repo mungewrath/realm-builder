@@ -119,6 +119,7 @@ godot --headless --quit-after 5
 mkdir -p builds/web
 godot --headless --import
 godot --headless --export-release "Web" builds/web/index.html
+python3 server/serve_https.py --compress-wasm
 ```
 
 ## Hosting (HTTPS on the LAN)
@@ -126,6 +127,10 @@ godot --headless --export-release "Web" builds/web/index.html
 Godot web builds require a **secure context**, so the build must be served
 over HTTPS (even locally). `server/serve_https.py` handles this with a
 self-signed certificate.
+
+After exporting, `--compress-wasm` creates `index.wasm.gz`. The HTTPS server
+uses it for browsers that accept gzip and falls back to `index.wasm` if the
+compressed file is missing or from a previous export.
 
 One-time certificate setup:
 
