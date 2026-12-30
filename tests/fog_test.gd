@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_test_fog_toggle()
 	_test_minimap_sync()
 	_test_hero_ignores_fog()
+	_test_hero_targets_known_only()
 	_test_hero_explores()
 	_test_perf_budget()
 	print("RESULT: %s" % ["PASS" if not failed else "FAIL"])
@@ -241,6 +242,82 @@ func _test_hero_ignores_fog() -> void:
 		sim._stamp_explored(far, 1.0)
 		if not sim.hero_goal_scores(rogue).has("treasure"):
 			_fail("charted loot not considered once known")
+
+func _test_hero_targets_known_only() -> void:
+	# Choosing smite or treasure must not leak a closer target hidden in fog.
+	var sim = _make_sim(5)
+	sim.raids_enabled = false
+	sim.heroes_enabled = false
+	sim.dens.clear()
+	var candidates := []
+	for y in sim.world.size_y:
+		for x in sim.world.size_x:
+			var p := Vector2i(x, y)
+			if not sim._open_ground(p) or sim.explored_at(p):
+				continue
+			if sim.find_path(sim.keep_pos, p).is_empty():
+				continue
+			candidates.append(p)
+	candidates.sort_custom(func(a, b):
+		return Vector2(a).distance_squared_to(Vector2(sim.keep_pos)) \
+			< Vector2(b).distance_squared_to(Vector2(sim.keep_pos)))
+	var hidden := Vector2i(-1, -1)
+	var known := Vector2i(-1, -1)
+	for p in candidates:
+		if hidden.x < 0:
+			hidden = p
+		elif Vector2(p).distance_to(Vector2(hidden)) > 4.0:
+			known = p
+			break
+	if hidden.x < 0 or known.x < 0:
+		_fail("no hidden/known target sites for fog targeting test")
+		return
+	sim._place_goblin_den(hidden)
+	sim._place_goblin_den(known)
+	sim._stamp_explored(known, 1.0)
+	if not sim.explored_at(known) or sim.explored_at(hidden):
+		_fail("targeting fixture does not have one known and one hidden den")
+		return
+	if sim._nearest_known_den(sim.keep_pos) != known:
+		_fail("known-den helper picked the hidden den")
+	# A paladin choosing smite targets the charted den, not the closer hidden one.
+	var pal = _add_hero(sim, "paladin", sim.keep_pos)
+	pal.fatigue = 0
+	var saw_smite := false
+	for i in 200:
+		sim._hero_decide(pal)
+		if pal.goal == "smite":
+			saw_smite = true
+			if pal.quest_den != known:
+				_fail("smite targeted a den hidden in fog")
+			break
+	if not saw_smite:
+		_fail("paladin never chose smite for the known-den targeting test")
+	pal.goal = "smite"
+	pal.goal_done = false
+	pal.goal_target = hidden
+	if sim._hero_goal_valid(pal):
+		_fail("hidden den smite target counted as valid")
+	# Treasure follows the same rule.
+	sim.loot_piles.clear()
+	sim.loot_piles[hidden] = 20
+	sim.loot_piles[known] = 20
+	var rogue = _add_hero(sim, "rogue", sim.keep_pos)
+	var saw_treasure := false
+	for i in 200:
+		sim._hero_decide(rogue)
+		if rogue.goal == "treasure":
+			saw_treasure = true
+			if rogue.goal_target != known:
+				_fail("treasure targeted a pile hidden in fog")
+			break
+	if not saw_treasure:
+		_fail("rogue never chose treasure for the known-pile targeting test")
+	rogue.goal = "treasure"
+	rogue.goal_done = false
+	rogue.goal_target = hidden
+	if sim._hero_goal_valid(rogue):
+		_fail("hidden loot pile counted as a valid treasure target")
 
 func _test_hero_explores() -> void:
 	# With no venture on the books and wilds left, a hero charts the

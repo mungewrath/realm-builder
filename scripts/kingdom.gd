@@ -4285,10 +4285,22 @@ func _nearest_den(from: Vector2i) -> Vector2i:
 			best = p
 	return best
 
+func _nearest_known_den(from: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for p in _dens_known_to_realm():
+		var d := Vector2(p).distance_squared_to(Vector2(from))
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
 func _nearest_pile(from: Vector2i) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_d := INF
 	for p in loot_piles:
+		if not explored_at(p):
+			continue
 		var d := Vector2(p).distance_squared_to(Vector2(from))
 		if d < best_d:
 			best_d = d
@@ -4798,7 +4810,7 @@ func _hero_goal_valid(h) -> bool:
 		"bounty":
 			return bounties.has(t) and dens.has(t)
 		"smite":
-			return dens.has(t) and is_hostile_den(t)
+			return dens.has(t) and is_hostile_den(t) and explored_at(t)
 		"explore_bounty":
 			return explore_bounties.has(t)
 		"explore":
@@ -4808,7 +4820,7 @@ func _hero_goal_valid(h) -> bool:
 			# every ranging before it paid out. Let them arrive and finish.
 			return t.x >= 0
 		"treasure":
-			return loot_piles.has(t)
+			return loot_piles.has(t) and explored_at(t)
 		"hunt":
 			return h.fatigue <= 2 and dens.has(t) \
 				and dens[t].get("kind", "") == "rabbit_warren" \
@@ -4905,7 +4917,7 @@ func _hero_decide(h) -> void:
 		"rest":
 			h.assign(hero_rest_spot(h), AgentC.REST)
 		"smite":
-			var den := _nearest_den(from)
+			var den := _nearest_known_den(from)
 			h.quest_den = den
 			h.assign(den_assault_tile(den, from, h), AgentC.ASSAULT)
 		"bounty":
