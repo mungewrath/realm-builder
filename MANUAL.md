@@ -18,7 +18,23 @@ Realm Builder is an indirect kingdom sim. You do not command heroes or choose th
 - **Log:** bottom-left. Reopens the event scrollback, with tick stamps, so you can catch up on raids, arrivals, curses, and tribute.
 - **Hero Roster:** top-left button. Lists every hero, their class, level, and current activity; tap a row to inspect that hero.
 - **Dev:** top-right. Adjusts simulation speed and can reveal the whole map for troubleshooting.
+- **Tune:** the button beside Dev reopens the settings screen mid-game.
 - **Manual:** the book button in the bottom-right corner opens this manual at any time.
+
+## Tuning the Realm (Settings)
+
+Before a realm begins, a settings screen appears. Its values are grouped into pages: starting conditions and the wilderness, the economy and building costs, hall production, heroes, combat, wildlife and dens, factions and plague, and sight and fog. On a computer most values can be nudged with a slider or typed precisely. On a phone or tablet, tap a value to open a large number pad (with step buttons) so nothing changes while you scroll, and booleans are simple On/Off buttons. Most values take effect immediately, even mid-game through the **Tune** button.
+
+Values marked **(restart)** describe the realm itself — the wilderness layout, the starting purse and people, building footprints, and similar foundations. Changing one stores the new value right away; press **Restart Realm** (or start a fresh realm) to play under it. Everything else — prices, pacing, hero growth, raid pressure, plague risk — applies as you adjust it, so you can feel a change and readjust in the same session.
+
+Your tweaks save automatically in the browser or app and are still there after a refresh or a new session. A `*` beside a value (and on its section) marks tweaks that differ from the shipped defaults, and each section can be reset on its own.
+
+Two buttons exist for sharing a tuned balance:
+
+- **Export settings file** writes the current values as a `game_settings.cfg` file (in the web build it downloads the file and copies the text). Save it as `settings/game_settings.cfg` in source control and rebuild: the shipped build then starts from those values for everyone.
+- **Import pasted settings** applies a settings file's values, so a balance tuned elsewhere can be dropped straight in.
+
+The shipped defaults are the values the game was balanced around; tuning is for experimentation, and nothing here is required to play.
 
 ## The Core Loop
 

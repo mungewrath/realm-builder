@@ -90,6 +90,10 @@ godot --headless --script tests/m7_rest_test.gd
 # Run the manual tests (file present, major sections, BBCode renderer)
 godot --headless --script tests/manual_test.gd
 
+# Run the settings tests (schema vs code defaults, layered persistence,
+# export/import, live + pre-game application, settings screen build)
+godot --headless --script tests/settings_test.gd
+
 # First editor scan (builds .godot/ cache, registers class_name)
 godot --headless --editor --quit
 
@@ -152,6 +156,13 @@ scripts/descriptions.gd  Inspector flavor text (blurbs, vague statuses)
 scripts/minimap.gd       Miniature map (charted ground, viewport outline, tap-to-jump)
 scripts/manual.gd        Markdown loader and lightweight BBCode renderer
 scripts/manual_button.gd Hand-drawn book button for the manual
+scripts/game_settings.gd Settings schema + layered persistence (code <
+                         shipped settings/game_settings.cfg < saved user
+                         values; browser localStorage on web) + apply/export
+scripts/settings_screen.gd Pre-game/in-game tuning screen (expandable
+                         sections built from the settings schema)
+settings/game_settings.cfg Shipped tuning defaults (committed; regenerate
+                         via the settings screen's Export button)
 scripts/main.gd        View layer: wires UI to the sim
 scripts/*.gd.uid       Godot stable resource IDs (tracked in git)
 tests/sim_test.gd      Headless sim test

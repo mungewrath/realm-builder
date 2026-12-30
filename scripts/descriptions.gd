@@ -174,7 +174,7 @@ static func terrain_status(t: int, sim, p := Vector2i(-1, -1)) -> String:
 		var verb: String = "draining the marsh" if w.kind == "drain" \
 			else "clearing the woods"
 		return "Peasants are %s (%d/%d work)." % [
-			verb, int(w.progress), sim.TERRAIN_WORK_TICKS]
+			verb, int(w.progress), sim.terrain_work_ticks]
 	if t == 4 and sim != null:
 		return "Marsh water lies over rich soil. Draining it opens farmland at the cost of the wilds (%dg); the work takes peasant labour." % sim.drain_cost
 	if t == 1 and sim != null:
@@ -203,7 +203,7 @@ static func explore_bounty_status(reward: int, sim) -> String:
 	if sim == null:
 		return "Post a bounty to call a hero here."
 	return "No one has charted this ground. Post a bounty (%dg) to send a hero into it." \
-		% sim.BOUNTY_FEE
+		% sim.bounty_fee
 
 static func hero_title(a) -> String:
 	var s := "%s · level %d" % [HERO_TITLES.get(a.hero_class, "Adventurer"), a.level]
@@ -347,7 +347,7 @@ static func building_status(kind: String, p: Vector2i, b: Dictionary, sim) -> St
 			var stock := int(b.get("gear", 0))
 			if stock <= 0:
 				return "The forge is hot and the anvil rings; fresh gear is on the way."
-			if stock < sim.GEAR_STOCK_CAP:
+			if stock < sim.gear_stock_cap:
 				return "Weapons and mail crowd the racks; %d gear points wait for a buyer." % stock
 			return "The racks are full to groaning with finished gear."
 		"wizard_tower":
@@ -361,7 +361,7 @@ static func building_status(kind: String, p: Vector2i, b: Dictionary, sim) -> St
 			var morale := int(b.get("morale", 0))
 			if morale <= 0:
 				return "The longhouse waits for its first cask to settle."
-			if morale < sim.MEAD_STOCK_CAP:
+			if morale < sim.mead_stock_cap:
 				return "Ale flows and boasts grow louder; the hall's spirit is high."
 			return "The mead hall roars with song and good cheer."
 		"herbalist_grove":
@@ -401,7 +401,7 @@ static func building_status(kind: String, p: Vector2i, b: Dictionary, sim) -> St
 
 static func _site_status(b: Dictionary, sim) -> String:
 	var progress: int = int(b.get("progress", 0))
-	var half: int = maxi(1, sim.BUILD_WORK_TICKS / 2)
+	var half: int = maxi(1, sim.build_work_ticks / 2)
 	if progress < half:
 		return "Scaffolding and a hopeful flag — the frame is just begun."
 	return "Half-raised; hammers ring out across the fields."

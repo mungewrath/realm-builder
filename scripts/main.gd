@@ -4,6 +4,8 @@ const Descriptions = preload("res://scripts/descriptions.gd")
 const MinimapC = preload("res://scripts/minimap.gd")
 const ManualC = preload("res://scripts/manual.gd")
 const ManualButtonC = preload("res://scripts/manual_button.gd")
+const SettingsC = preload("res://scripts/game_settings.gd")
+const SettingsScreenC = preload("res://scripts/settings_screen.gd")
 
 const SIDE_PANEL_MIN_WIDTH := 900.0
 
@@ -59,6 +61,15 @@ var manual_button: Button
 var manual_panel: PanelContainer
 var manual_text: RichTextLabel
 
+# Game settings: loaded layer-by-layer (code < shipped file < saved user
+# values) and shown before the realm starts; reopened in-game via Tune.
+var settings = null
+var settings_screen: PanelContainer
+var game_world = null
+var game_started := false
+var tune_button: Button
+var _save_timer: Timer
+
 @onready var map_view := %MapView
 @onready var res_label: Label = %ResLabel
 @onready var pop_label: Label = %PopLabel
@@ -82,12 +93,14 @@ var manual_text: RichTextLabel
 @onready var dev_button: Button = %DevButton
 
 func _ready() -> void:
-	var world = load("res://scripts/world.gd").new()
-	world.generate(20261114)
-	sim.attach_world(world)
-	map_view.setup(world, sim)
+	# Settings first: the tuning screen is shown before the world exists, so
+	# pre-game values (world shape, starting purse) apply cleanly at Start.
+	settings = SettingsC.new()
+	game_world = load("res://scripts/world.gd").new()
+	settings.apply_to(sim, game_world, false)
+	get_node("UI/Root").visible = false
+	map_view.visible = false
 	map_view.set_tick_length(1.0 / sim_speed)
-	map_view.center_on(sim.keep_pos)
 	map_view.tile_clicked.connect(_on_tile_clicked)
 	farm_button.pressed.connect(_on_farm_pressed)
 	house_button.pressed.connect(_on_house_pressed)
@@ -103,13 +116,14 @@ func _ready() -> void:
 	herbalist_button.pressed.connect(_on_herbalist_pressed)
 	graveyard_button.pressed.connect(_on_graveyard_pressed)
 	sewers_button.pressed.connect(_on_sewers_pressed)
-	_build_minimap()
 	_build_inspect_panel()
 	_build_event_log()
 	_build_hero_roster()
 	_build_manual()
 	_build_placement_panel()
 	_build_speed_panel()
+	_build_tune_button()
+	_build_settings_screen()
 	hero_roster_button.pressed.connect(_toggle_hero_roster)
 	get_viewport().size_changed.connect(_layout_inspect_panel)
 	get_viewport().size_changed.connect(_layout_event_log)
@@ -120,8 +134,99 @@ func _ready() -> void:
 	tick_timer.wait_time = 1.0 / sim_speed
 	tick_timer.timeout.connect(_on_tick)
 	add_child(tick_timer)
+	_save_timer = Timer.new()
+	_save_timer.one_shot = true
+	_save_timer.wait_time = 0.5
+	_save_timer.timeout.connect(func() -> void: settings.save_user())
+	add_child(_save_timer)
+	_refresh()
+
+func _start_game() -> void:
+	if game_started:
+		settings_screen.visible = false
+		return
+	game_started = true
+	settings.apply_to(sim, game_world, false)
+	game_world.generate(int(settings.get_value("world_seed", 20261114)))
+	sim.attach_world(game_world)
+	map_view.visible = true
+	map_view.setup(game_world, sim)
+	map_view.set_tick_length(1.0 / sim_speed)
+	map_view.center_on(sim.keep_pos)
+	_build_minimap()
+	fog_check.set_pressed_no_signal(sim.fog_enabled)
+	get_node("UI/Root").visible = true
+	settings_screen.visible = false
 	tick_timer.start()
 	_refresh()
+
+func _build_tune_button() -> void:
+	tune_button = Button.new()
+	tune_button.name = "TuneButton"
+	tune_button.text = "Tune"
+	tune_button.tooltip_text = "Game settings — most values apply live."
+	tune_button.add_theme_font_size_override("font_size", 20)
+	tune_button.pressed.connect(_open_settings)
+	get_node("UI/Root").add_child(tune_button)
+	tune_button.anchor_left = 1.0
+	tune_button.anchor_right = 1.0
+	tune_button.offset_left = -158.0
+	tune_button.offset_right = -84.0
+	tune_button.offset_top = 12.0
+	tune_button.offset_bottom = 60.0
+
+func _build_settings_screen() -> void:
+	settings_screen = SettingsScreenC.new()
+	settings_screen.name = "SettingsScreen"
+	get_node("UI").add_child(settings_screen)
+	settings_screen.anchor_left = 0.0
+	settings_screen.anchor_right = 1.0
+	settings_screen.anchor_top = 0.0
+	settings_screen.anchor_bottom = 1.0
+	settings_screen.offset_left = 10.0
+	settings_screen.offset_right = -10.0
+	settings_screen.offset_top = 10.0
+	settings_screen.offset_bottom = -10.0
+	settings_screen.setup(settings, false)
+	settings_screen.start_requested.connect(_on_settings_start)
+	settings_screen.restart_requested.connect(func() -> void: get_tree().reload_current_scene())
+	settings_screen.changed.connect(_on_setting_changed)
+	settings_screen.changed_all.connect(_on_settings_changed_all)
+
+func _open_settings() -> void:
+	if settings_screen == null:
+		return
+	settings_screen.set_in_game(game_started)
+	settings_screen.refresh_values()
+	settings_screen.visible = true
+
+func _on_settings_start() -> void:
+	# Flush right away so a refresh/close immediately afterwards cannot
+	# lose the last tweak to the debounce below.
+	settings.save_user()
+	if game_started:
+		settings_screen.visible = false
+	else:
+		_start_game()
+
+func _on_setting_changed(_key: String, _value) -> void:
+	settings.apply_to(sim, game_world, game_started)
+	_schedule_settings_save()
+	if game_started:
+		_refresh()
+
+func _on_settings_changed_all() -> void:
+	settings.apply_to(sim, game_world, game_started)
+	settings.save_user()
+	if game_started:
+		fog_check.set_pressed_no_signal(sim.fog_enabled)
+		_refresh()
+
+func _schedule_settings_save() -> void:
+	if _save_timer != null:
+		_save_timer.start()
+	else:
+		settings.save_user()
 
 func _on_farm_pressed() -> void:
 	_toggle_build("farm")
@@ -218,7 +323,7 @@ func _refresh_placement() -> void:
 		_clear_placement()
 		return
 	var reason: String = sim.build_block_reason(placement_tile, build_mode)
-	var cost: int = sim.BUILD_COSTS[build_mode]
+	var cost: int = sim.build_costs[build_mode]
 	if reason == "" and sim.gold < cost:
 		reason = "Not enough gold"
 	var valid: bool = reason == ""
@@ -269,9 +374,15 @@ func _refresh() -> void:
 		"ranger_hut": ranger_button, "mead_hall": mead_button,
 		"herbalist_grove": herbalist_button, "graveyard": graveyard_button,
 		"sewers": sewers_button}
+	var short_names := {"farm": "Farm", "house": "House", "guardhouse": "Guard",
+		"training_hall": "Training", "tavern": "Tavern", "market": "Market",
+		"shrine": "Shrine", "blacksmith": "Forge", "wizard_tower": "Tower",
+		"ranger_hut": "Ranger", "mead_hall": "Mead", "herbalist_grove": "Grove",
+		"graveyard": "Grave", "sewers": "Sewers"}
 	for kind in kinds:
 		var btn: Button = kinds[kind]
-		btn.disabled = sim.gold < sim.BUILD_COSTS[kind]
+		btn.disabled = sim.gold < sim.build_cost(kind)
+		btn.text = "%s %dg" % [short_names.get(kind, kind), sim.build_cost(kind)]
 
 # --- Tap-to-inspect -------------------------------------------------------
 
@@ -524,30 +635,30 @@ func _refresh_action(p: Vector2i, den) -> void:
 			inspect_action.visible = false
 			return
 		if sim.bounties.has(p):
-			inspect_action.text = "Add to bounty (+%dg)" % (sim.BOUNTY_FEE - sim.BOUNTY_OVERHEAD)
+			inspect_action.text = "Add to bounty (+%dg)" % (sim.bounty_fee - sim.bounty_overhead)
 		else:
-			inspect_action.text = "Post bounty (%dg)" % sim.BOUNTY_FEE
+			inspect_action.text = "Post bounty (%dg)" % sim.bounty_fee
 		inspect_action.visible = true
-		inspect_action.disabled = sim.gold < sim.BOUNTY_FEE
+		inspect_action.disabled = sim.gold < sim.bounty_fee
 		_refresh_tribute_action(p, den)
 		return
 	if sim.explore_bounties.has(p):
 		inspect_action.text = "Add to explore bounty (+%dg)" \
-			% (sim.BOUNTY_FEE - sim.BOUNTY_OVERHEAD)
+			% (sim.bounty_fee - sim.bounty_overhead)
 		inspect_action.visible = true
-		inspect_action.disabled = sim.gold < sim.BOUNTY_FEE
+		inspect_action.disabled = sim.gold < sim.bounty_fee
 		return
 	if not sim.explored_at(p) and sim.can_post_explore_bounty(p):
-		inspect_action.text = "Post explore bounty (%dg)" % sim.BOUNTY_FEE
+		inspect_action.text = "Post explore bounty (%dg)" % sim.bounty_fee
 		inspect_action.visible = true
-		inspect_action.disabled = sim.gold < sim.BOUNTY_FEE
+		inspect_action.disabled = sim.gold < sim.bounty_fee
 		return
 	var work: Dictionary = sim.terrain_works.get(p, {})
 	if not work.is_empty():
 		var verb: String = "Draining marsh" if work.kind == "drain" \
 			else "Clearing woods"
 		inspect_action.text = "%s (%d/%d)" % [
-			verb, int(work.progress), sim.TERRAIN_WORK_TICKS]
+			verb, int(work.progress), sim.terrain_work_ticks]
 		inspect_action.visible = true
 		inspect_action.disabled = true
 	elif sim.can_drain_swamp(p):

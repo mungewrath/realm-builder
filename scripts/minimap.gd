@@ -29,8 +29,8 @@ func setup(w, sim_ref, view_ref: Node2D) -> void:
 	world = w
 	sim = sim_ref
 	map_view = view_ref
-	_px = clampf(288.0 / float(w.SIZE_X), 1.0, 3.0)
-	custom_minimum_size = Vector2(w.SIZE_X * _px, w.SIZE_Y * _px)
+	_px = clampf(288.0 / float(w.size_x), 1.0, 3.0)
+	custom_minimum_size = Vector2(w.size_x * _px, w.size_y * _px)
 	size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -57,8 +57,8 @@ func _explored_at(i: int) -> bool:
 	return sim.explored[i] == 1
 
 func _rebuild_map_texture() -> void:
-	var w: int = world.SIZE_X
-	var h: int = world.SIZE_Y
+	var w: int = world.size_x
+	var h: int = world.size_y
 	var data := PackedByteArray()
 	data.resize(w * h * 4)
 	for i in w * h:
@@ -107,14 +107,14 @@ func _draw() -> void:
 		if kind == "castle":
 			col = GOLD
 		for q in sim.building_tiles(p, kind):
-			if sim.fog_enabled and not _explored_at(q.y * world.SIZE_X + q.x):
+			if sim.fog_enabled and not _explored_at(q.y * world.size_x + q.x):
 				continue
 			draw_rect(Rect2(Vector2(q) * _px, Vector2(_px, _px)), col)
 	if sim.get("dens") != null:
 		for p in sim.dens:
 			# Landmarks appear on the minimap only once charted. Hostile
 			# dens burn red; wild lairs read as earthy ground.
-			if sim.fog_enabled and not _explored_at(p.y * world.SIZE_X + p.x):
+			if sim.fog_enabled and not _explored_at(p.y * world.size_x + p.x):
 				continue
 			var hostile: bool = sim.DEN_KINDS[sim.dens[p].get("kind", "goblin_den")].hostile
 			draw_rect(Rect2(Vector2(p) * _px, Vector2(_px, _px)),

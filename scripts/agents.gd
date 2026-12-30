@@ -152,13 +152,16 @@ func setup(k, kind_value: String, spawn: Vector2i) -> void:
 	kind = kind_value
 	pos = Vector2(spawn) + Vector2(0.5, 0.5)
 	flee_nerve = kingdom.rng.randf_range(-1.0, 1.0)
+	# Pace comes from the kingdom's live override (settings screen); the
+	# SPEED const above remains the code default it was seeded from.
+	speed = float(kingdom.agent_speed)
 	match kind:
 		"goblin":
 			hp = kingdom.goblin_hp
 			max_hp = hp
 			# Warbands march with a stagger so they don't arrive as one blob,
 			# but never faster than a guard.
-			speed = SPEED * (0.55 + 0.2 * kingdom.rng.randf())
+			speed = float(kingdom.agent_speed) * (0.55 + 0.2 * kingdom.rng.randf())
 		"guard":
 			hp = kingdom.guard_hp
 			max_hp = hp
@@ -170,7 +173,7 @@ func setup(k, kind_value: String, spawn: Vector2i) -> void:
 			max_hp = hp
 		"creature":
 			# Species must be set before setup(); stats come from the row.
-			var stats: Dictionary = kingdom.CREATURE_STATS[species]
+			var stats: Dictionary = kingdom.creature_stats[species]
 			speed = stats.speed
 			hp = stats.hp
 			max_hp = hp
@@ -237,14 +240,15 @@ func flee_threshold() -> int:
 	# Nerve shifts the breaking point around a base share of the fighter's
 	# health: heroes generally fall back when clearly losing, while most
 	# rank-and-file monsters hold out until their last scraps of health.
-	var base := MONSTER_FLEE_BASE
-	var jitter := MONSTER_FLEE_JITTER
-	if kind == "hero":
-		base = HERO_FLEE_BASE
-		jitter = HERO_FLEE_JITTER
+	var base := float(kingdom.monster_flee_base) if kingdom != null else MONSTER_FLEE_BASE
+	var jitter := float(kingdom.monster_flee_jitter) if kingdom != null else MONSTER_FLEE_JITTER
+	if kind == "hero" and kingdom != null:
+		base = float(kingdom.hero_flee_base)
+		jitter = float(kingdom.hero_flee_jitter)
 	var fraction: float = maxf(0.0, base + jitter * flee_nerve)
 	var threshold := int(ceil(max_hp * fraction))
-	return clampi(threshold, FLEE_AT, maxi(FLEE_AT, max_hp - 1))
+	var flee_at: int = int(kingdom.flee_at) if kingdom != null else FLEE_AT
+	return clampi(threshold, flee_at, maxi(flee_at, max_hp - 1))
 
 func hurt(n: int) -> void:
 	hp -= n
@@ -256,7 +260,7 @@ func hurt(n: int) -> void:
 		# Fighters break for home. Heroes fall back to the tavern (or the
 		# keep when there is none) and come back once rested and healed.
 		if kind == "hero":
-			fatigue = maxi(fatigue, kingdom.HERO_FATIGUE_MAX)
+			fatigue = maxi(fatigue, kingdom.hero_fatigue_max)
 			flee_to(kingdom.hero_rest_spot(self))
 		else:
 			flee_to(home)
@@ -362,7 +366,7 @@ func _arrived() -> void:
 			match purpose:
 				FARM:
 					state = ACTING
-					work_left = kingdom.FARM_WORK_TICKS
+					work_left = kingdom.farm_work_ticks
 				BUILD, COLLECT, TERRAIN, REPAIR:
 					state = ACTING
 					work_left = 1
@@ -380,17 +384,17 @@ func _arrived() -> void:
 					# A hero's spot of hunting takes a little while; a
 					# predator's pounce is over in one bound.
 					state = ACTING
-					work_left = kingdom.HERO_HUNT_TICKS if kind == "hero" else 1
+					work_left = kingdom.hero_hunt_ticks if kind == "hero" else 1
 				PROTECT:
 					# A druid settles in to tend the wilds.
 					state = ACTING
-					work_left = kingdom.HERO_PROTECT_TICKS
+					work_left = kingdom.hero_protect_ticks
 				PATROL:
 					state = ACTING
-					work_left = kingdom.GUARD_PATROL_WAIT
+					work_left = kingdom.guard_patrol_wait
 				FORAGE:
 					state = ACTING
-					work_left = kingdom.GATHER_TICKS
+					work_left = kingdom.gather_ticks
 				RECRUIT, WANDER, PROWL:
 					# Settle in / loiter where the behavior put us until it
 					# expires.
@@ -410,13 +414,13 @@ func _arrived() -> void:
 					work_left = 1
 				PRAY:
 					state = ACTING
-					work_left = kingdom.HERO_PRAY_TICKS
+					work_left = kingdom.hero_pray_ticks
 				CAROUSE:
 					state = ACTING
-					work_left = kingdom.HERO_CAROUSE_TICKS
+					work_left = kingdom.hero_carouse_ticks
 				REST:
 					state = ACTING
-					work_left = kingdom.HERO_REST_TICKS
+					work_left = kingdom.hero_rest_ticks
 		RETURNING:
 			if purpose == RAID:
 				kingdom.raid_returned(self)
@@ -455,7 +459,7 @@ func _finish_work() -> void:
 	match purpose:
 		FARM:
 			# A cursed field yields nothing: the harvest withers in the rows.
-			carrying = 0 if kingdom.is_cursed(target) else kingdom.FARM_CARRY
+			carrying = 0 if kingdom.is_cursed(target) else kingdom.farm_carry
 			state = RETURNING
 			path = kingdom.path_for(self, kingdom.keep_pos)
 		BUILD:
@@ -511,8 +515,8 @@ func _finish_work() -> void:
 				work_left = 1
 		FORAGE:
 			# Goblins haul grubs by the armful; wild creatures graze light.
-			carrying = kingdom.FORAGE_CARRY if kind != "creature" \
-				else kingdom.CREATURE_STATS[species].carry
+			carrying = kingdom.forage_carry if kind != "creature" \
+				else kingdom.creature_stats[species].carry
 			loot_kind = "food"
 			state = RETURNING
 			var dest: Vector2i = kingdom.den_doorstep(home, tile()) \

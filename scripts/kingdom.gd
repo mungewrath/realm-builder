@@ -370,6 +370,124 @@ const KEEP_REVEAL := 10.0
 const HERO_REVEAL := 4.0
 const WORKER_REVEAL := 2.0
 
+# --- Live tuning overrides ---------------------------------------------------
+# The uppercase consts above stay as the code defaults (tests and tooling read
+# them straight off the script). The lowercase vars below mirror them and are
+# what the simulation actually reads, so scripts/game_settings.gd can apply
+# shipped/user settings before attach_world() (pre-game) or mid-game (live)
+# without touching constants. Keep the two in sync: settings_test asserts it.
+var start_gold: int = START_GOLD
+var start_pop: int = START_POP
+var peasant_agent_cap: int = PEASANT_AGENT_CAP
+var event_log_max: int = EVENT_LOG_MAX
+var farm_work_ticks: int = FARM_WORK_TICKS
+var farm_carry: int = FARM_CARRY
+var farm_workers_per_farm: int = FARM_WORKERS_PER_FARM
+var farm_capacity_pop: int = FARM_CAPACITY_POP
+var house_capacity_pop: int = HOUSE_CAPACITY_POP
+var growth_food: int = GROWTH_FOOD
+var build_work_ticks: int = BUILD_WORK_TICKS
+var repair_amount: int = REPAIR_AMOUNT
+var tax_rate_ticks: int = TAX_RATE_TICKS
+var guards_per_guardhouse: int = GUARDS_PER_GUARDHOUSE
+var guard_patrol_radius: int = GUARD_PATROL_RADIUS
+var guard_patrol_wait: int = GUARD_PATROL_WAIT
+var guard_leash: int = GUARD_LEASH
+var den_hungry_food: int = DEN_HUNGRY_FOOD
+var den_start_food_min: int = DEN_START_FOOD_MIN
+var den_start_food_max: int = DEN_START_FOOD_MAX
+var raid_farm_sight: int = RAID_FARM_SIGHT
+var peasant_sight: int = PEASANT_SIGHT
+var repair_threat_radius: int = REPAIR_THREAT_RADIUS
+var repair_threat_amount: int = REPAIR_THREAT_AMOUNT
+var repair_threat_every: int = REPAIR_THREAT_EVERY
+var peasant_spawn_threat_radius: int = PEASANT_SPAWN_THREAT_RADIUS
+var den_spawn_chance: float = DEN_SPAWN_CHANCE
+var den_wild_min: int = DEN_WILD_MIN
+var den_civ_clearance: int = DEN_CIV_CLEARANCE
+var farm_plunder: int = FARM_PLUNDER
+var house_plunder: int = HOUSE_PLUNDER
+var den_max_level: int = DEN_MAX_LEVEL
+var min_warband: int = MIN_WARBAND
+var forage_carry: int = FORAGE_CARRY
+var gather_ticks: int = GATHER_TICKS
+var den_heal_ticks: int = DEN_HEAL_TICKS
+var muster_food_cost: int = MUSTER_FOOD_COST
+var terrain_work_ticks: int = TERRAIN_WORK_TICKS
+var gear_forge_ticks: int = GEAR_FORGE_TICKS
+var gear_stock_cap: int = GEAR_STOCK_CAP
+var mana_trickle_ticks: int = MANA_TRICKLE_TICKS
+var mana_stock_cap: int = MANA_STOCK_CAP
+var tower_scry_ticks: int = TOWER_SCRY_TICKS
+var tower_reveal: float = TOWER_REVEAL
+var ranger_watch_ticks: int = RANGER_WATCH_TICKS
+var ranger_reveal: float = RANGER_REVEAL
+var mead_brew_ticks: int = MEAD_BREW_TICKS
+var mead_stock_cap: int = MEAD_STOCK_CAP
+var herb_grow_ticks: int = HERB_GROW_TICKS
+var herb_stock_cap: int = HERB_STOCK_CAP
+var herb_cure_ticks: int = HERB_CURE_TICKS
+var hero_purse_target: int = HERO_PURSE_TARGET
+var hero_fatigue_max: int = HERO_FATIGUE_MAX
+var hero_rest_ticks: int = HERO_REST_TICKS
+var hero_carouse_ticks: int = HERO_CAROUSE_TICKS
+var hero_pray_ticks: int = HERO_PRAY_TICKS
+var hero_hunt_ticks: int = HERO_HUNT_TICKS
+var hero_protect_ticks: int = HERO_PROTECT_TICKS
+var hero_xp_per_level: int = HERO_XP_PER_LEVEL
+var hero_xp_growth: float = HERO_XP_GROWTH
+var hero_base_accuracy: float = HERO_BASE_ACCURACY
+var hero_accuracy_per_level: float = HERO_ACCURACY_PER_LEVEL
+var hero_accuracy_max: float = HERO_ACCURACY_MAX
+var hero_base_damage: int = HERO_BASE_DAMAGE
+var hero_damage_level_step: int = HERO_DAMAGE_LEVEL_STEP
+var guard_base_accuracy: float = GUARD_BASE_ACCURACY
+var guard_accuracy_per_level: float = GUARD_ACCURACY_PER_LEVEL
+var guard_accuracy_max: float = GUARD_ACCURACY_MAX
+var guard_base_damage: int = GUARD_BASE_DAMAGE
+var guard_damage_level_step: int = GUARD_DAMAGE_LEVEL_STEP
+var monster_base_accuracy: float = MONSTER_BASE_ACCURACY
+var monster_accuracy_per_level: float = MONSTER_ACCURACY_PER_LEVEL
+var monster_accuracy_max: float = MONSTER_ACCURACY_MAX
+var monster_base_damage: int = MONSTER_BASE_DAMAGE
+var monster_damage_level_step: int = MONSTER_DAMAGE_LEVEL_STEP
+var hero_off_primary_xp: float = HERO_OFF_PRIMARY_XP
+var gear_cost: int = GEAR_COST
+var hero_gear_max: int = HERO_GEAR_MAX
+var bounty_fee: int = BOUNTY_FEE
+var bounty_overhead: int = BOUNTY_OVERHEAD
+var bounty_distance_scale: float = BOUNTY_DISTANCE_SCALE
+var bounty_hp_scale: float = BOUNTY_HP_SCALE
+var explore_distance_scale: float = EXPLORE_DISTANCE_SCALE
+var keep_reveal: float = KEEP_REVEAL
+var hero_reveal: float = HERO_REVEAL
+var worker_reveal: float = WORKER_REVEAL
+var wild_den_food_start: int = WILD_DEN_FOOD_START
+var prey_food_cap: int = PREY_FOOD_CAP
+var predator_hungry_food: int = PREDATOR_HUNGRY_FOOD
+var predator_starving_food: int = PREDATOR_STARVING_FOOD
+var lair_density_exponent: float = LAIR_DENSITY_EXPONENT
+var map_area_scale: float = MAP_AREA_SCALE
+var den_seed_count: float = DEN_SEED_COUNT
+var building_padding_tiles: int = BUILDING_PADDING
+var agent_speed: float = AgentC.SPEED
+var flee_at: int = AgentC.FLEE_AT
+var hero_flee_base: float = AgentC.HERO_FLEE_BASE
+var hero_flee_jitter: float = AgentC.HERO_FLEE_JITTER
+var monster_flee_base: float = AgentC.MONSTER_FLEE_BASE
+var monster_flee_jitter: float = AgentC.MONSTER_FLEE_JITTER
+# Table overrides: deep copies of the const tables so settings can retune
+# individual rows without mutating the script-level defaults.
+var build_costs: Dictionary = BUILD_COSTS.duplicate(true)
+var building_health: Dictionary = BUILDING_HEALTH.duplicate(true)
+var building_sizes: Dictionary = BUILDING_SIZES.duplicate(true)
+var build_tax: Dictionary = BUILD_TAX.duplicate(true)
+var hero_classes: Dictionary = HERO_CLASSES.duplicate(true)
+var creature_stats: Dictionary = CREATURE_STATS.duplicate(true)
+var faction_base_tension: Dictionary = FACTION_BASE_TENSION.duplicate(true)
+var hero_activity_xp_rewards: Dictionary = HERO_ACTIVITY_XP.duplicate(true)
+var hero_activity_xp_overrides: Dictionary = HERO_ACTIVITY_XP_OVERRIDES.duplicate(true)
+
 var gold: int = START_GOLD
 var pop: int = START_POP
 var pop_cap: int = START_POP
@@ -389,7 +507,7 @@ var last_event: String = "":
 		if value != "":
 			event_seq += 1
 			event_log.append({"id": event_seq, "tick": tick, "text": value})
-			if event_log.size() > EVENT_LOG_MAX:
+			if event_log.size() > event_log_max:
 				event_log.pop_front()
 var world
 var _edge_cache := []
@@ -436,7 +554,7 @@ var guard_retrain_ticks := 60
 var guard_idle_min := 5
 var guard_idle_max := 10
 var den_intent_weights := {} # optional override; empty = hunger-driven
-var dens_max := 5 * MAP_AREA_SCALE
+var dens_max := 5 * map_area_scale
 var den_respawn_rest := 220
 var den_respawn_rest_left := 0
 var dens_spawned := 0
@@ -617,7 +735,7 @@ const PREDATOR_STARVING_FOOD := 2
 # Wild ecology: toggle, caps, and pacing. Existing exact-accounting suites
 # run with `wild_ecology` off, same pattern as fog and the gold trickle.
 var wild_ecology := true
-var wild_dens_max := 16 * MAP_AREA_SCALE
+var wild_dens_max := 16 * map_area_scale
 var wild_spawn_chance := 0.55
 var wild_spawn_weights := {
 	"rabbit_warren": 22, "wolf_den": 17, "spider_den": 14,
@@ -799,7 +917,7 @@ var fog_version := 0
 
 # Provisions capacity of the realm: complete farms feed people.
 func fed_capacity() -> int:
-	return farms * FARM_CAPACITY_POP
+	return farms * farm_capacity_pop
 
 func hero_cap() -> int:
 	# A realm of five peasants can keep one hero; larger populations support
@@ -810,19 +928,33 @@ func hero_cap() -> int:
 func attach_world(w) -> void:
 	world = w
 	rng.seed = 777
-	keep_pos = Vector2i(int(w.SIZE_X / 2.0), int(w.SIZE_Y / 2.0))
+	# Settings may have resized the world before attach (pre-game): derived
+	# lair counts follow the actual world scale, and the starting purse and
+	# population come from the start_* overrides (defaults = code consts).
+	gold = start_gold
+	pop = start_pop
+	pop_cap = start_pop
+	map_area_scale = pow(float(w.map_scale), lair_density_exponent)
+	den_seed_count = 3.0 * map_area_scale
+	dens_max = 5.0 * map_area_scale
+	wild_dens_max = 16.0 * map_area_scale
+	_hero_attraction_left = hero_attraction_ticks
+	_claim_left = claim_friction_ticks
+	_feud_left = feud_ticks
+	_plague_left = plague_check_ticks
+	keep_pos = Vector2i(int(w.size_x / 2.0), int(w.size_y / 2.0))
 	buildings[keep_pos] = {"kind": "castle", "complete": true, "tax": 0,
 		"hp": building_max_hp("castle"), "max_hp": building_max_hp("castle")}
-	explored.resize(w.SIZE_X * w.SIZE_Y)
-	open_tiles.resize(w.SIZE_X * w.SIZE_Y)
-	for i in w.SIZE_X * w.SIZE_Y:
+	explored.resize(w.size_x * w.size_y)
+	open_tiles.resize(w.size_x * w.size_y)
+	for i in w.size_x * w.size_y:
 		var t: int = w.tiles[i]
 		if t == w.GRASS or t == w.FOREST:
 			open_tiles[i] = 1
 			open_tile_total += 1
-			uncharted_open[Vector2i(i % w.SIZE_X, i / w.SIZE_X)] = true
+			uncharted_open[Vector2i(i % w.size_x, i / w.size_x)] = true
 	if fog_enabled:
-		_stamp_explored(keep_pos, KEEP_REVEAL)
+		_stamp_explored(keep_pos, keep_reveal)
 	else:
 		_reveal_everything()
 	if seed_starting_buildings:
@@ -851,9 +983,9 @@ func set_fog_enabled(on: bool) -> void:
 		uncharted_open.clear()
 		for i in open_tiles.size():
 			if open_tiles[i] == 1:
-				uncharted_open[Vector2i(i % world.SIZE_X, i / world.SIZE_X)] = true
+				uncharted_open[Vector2i(i % world.size_x, i / world.size_x)] = true
 		landmarks_spotted = 0
-		_stamp_explored(keep_pos, KEEP_REVEAL)
+		_stamp_explored(keep_pos, keep_reveal)
 		_fog_tick()
 	else:
 		_reveal_everything()
@@ -868,7 +1000,7 @@ func _reveal_everything() -> void:
 func _reveal_radius(a) -> float:
 	if not a.kingdom_owned:
 		return 0.0
-	return HERO_REVEAL if a.kind == "hero" else WORKER_REVEAL
+	return hero_reveal if a.kind == "hero" else worker_reveal
 
 func _stamp_explored(p: Vector2i, radius: float) -> void:
 	# Chart a disc of tiles around `p`; newly charted dens are landmarks.
@@ -880,7 +1012,7 @@ func _stamp_explored(p: Vector2i, radius: float) -> void:
 			var q := p + Vector2i(dx, dy)
 			if not world.in_bounds(q):
 				continue
-			var i: int = q.y * world.SIZE_X + q.x
+			var i: int = q.y * world.size_x + q.x
 			if explored[i] == 1:
 				continue
 			explored[i] = 1
@@ -914,7 +1046,7 @@ func _fog_tick() -> void:
 func explored_at(p: Vector2i) -> bool:
 	if not fog_enabled:
 		return true
-	return world.in_bounds(p) and explored[p.y * world.SIZE_X + p.x] == 1
+	return world.in_bounds(p) and explored[p.y * world.size_x + p.x] == 1
 
 func find_path(from: Vector2i, to: Vector2i, max_depth := -1) -> Array:
 	return world.find_path(from, to, max_depth)
@@ -1160,12 +1292,20 @@ func _eject_occupants(origin: Vector2i, rect: Rect2i) -> void:
 		a.fighting = false
 
 func building_max_hp(kind: String) -> int:
-	return int(BUILDING_HEALTH.get(kind, 10))
+	return int(building_health.get(kind, 10))
+
+func build_cost(kind: String) -> int:
+	# Live counterpart of the BUILD_COSTS const table: reads the override
+	# dict so pre-game/live cost tweaks charge the configured price.
+	return int(build_costs.get(kind, 0))
+
+func has_build_kind(kind: String) -> bool:
+	return build_costs.has(kind)
 
 func building_size(kind: String) -> Vector2i:
 	if not building_footprints:
 		return Vector2i.ONE
-	return BUILDING_SIZES.get(kind, Vector2i.ONE)
+	return building_sizes.get(kind, Vector2i.ONE)
 
 func building_rect(origin: Vector2i, kind: String) -> Rect2i:
 	# The keep is anchored by its centre (keep_pos); constructed buildings use
@@ -1254,14 +1394,14 @@ func can_build_at(p: Vector2i, kind := "") -> bool:
 	return build_block_reason(p, kind) == ""
 
 func build_at(kind: String, p: Vector2i) -> bool:
-	if not BUILD_COSTS.has(kind):
+	if not build_costs.has(kind):
 		last_event = "Unknown building"
 		return false
 	var reason := build_block_reason(p, kind)
 	if reason != "":
 		last_event = reason
 		return false
-	var cost: int = BUILD_COSTS[kind]
+	var cost: int = build_costs[kind]
 	if gold < cost:
 		last_event = "Not enough gold"
 		return false
@@ -1318,7 +1458,7 @@ func tick_terrain(p: Vector2i) -> bool:
 		return false
 	var w: Dictionary = terrain_works[p]
 	w.progress = int(w.progress) + 1
-	if int(w.progress) < TERRAIN_WORK_TICKS:
+	if int(w.progress) < terrain_work_ticks:
 		return false
 	terrain_works.erase(p)
 	if w.kind == "drain":
@@ -1338,9 +1478,9 @@ func _note_terrain_opened(p: Vector2i) -> void:
 	# Draining marsh creates new open ground. Track it the same way the
 	# fog layer does at world attach, so exploration and build gating stay
 	# consistent.
-	if open_tiles.size() != world.SIZE_X * world.SIZE_Y:
+	if open_tiles.size() != world.size_x * world.size_y:
 		return
-	var i: int = p.y * world.SIZE_X + p.x
+	var i: int = p.y * world.size_x + p.x
 	if open_tiles[i] == 1:
 		return
 	open_tiles[i] = 1
@@ -1355,7 +1495,7 @@ func tick_build(p: Vector2i) -> bool:
 	# One work tick on a construction site; progress persists across builders.
 	var b: Dictionary = buildings[p]
 	b.progress = int(b.get("progress", 0)) + 1
-	if b.progress >= BUILD_WORK_TICKS:
+	if b.progress >= build_work_ticks:
 		complete_building(p)
 		return true
 	return false
@@ -1374,16 +1514,16 @@ func tick_repair(p: Vector2i) -> bool:
 	var hp: int = int(b.get("hp", max_hp))
 	if hp >= max_hp:
 		return true
-	if _hostile_near(p, REPAIR_THREAT_RADIUS):
+	if _hostile_near(p, repair_threat_radius):
 		var hold: int = int(b.get("repair_hold", 0)) + 1
-		if hold < REPAIR_THREAT_EVERY:
+		if hold < repair_threat_every:
 			b.repair_hold = hold
 			return false
 		b.repair_hold = 0
-		hp = mini(max_hp, hp + REPAIR_THREAT_AMOUNT)
+		hp = mini(max_hp, hp + repair_threat_amount)
 	else:
 		b.repair_hold = 0
-		hp = mini(max_hp, hp + REPAIR_AMOUNT)
+		hp = mini(max_hp, hp + repair_amount)
 	b.hp = hp
 	if hp < max_hp:
 		return false
@@ -1394,15 +1534,15 @@ func tick_repair(p: Vector2i) -> bool:
 func complete_building(p: Vector2i) -> void:
 	var b: Dictionary = buildings[p]
 	b.complete = true
-	b.progress = BUILD_WORK_TICKS
+	b.progress = build_work_ticks
 	match b.kind:
 		"farm":
 			farms += 1
 		"house":
 			houses += 1
-			pop_cap += HOUSE_CAPACITY_POP
+			pop_cap += house_capacity_pop
 		"guardhouse":
-			for i in GUARDS_PER_GUARDHOUSE:
+			for i in guards_per_guardhouse:
 				_spawn_guard(p)
 		"tavern":
 			taverns += 1
@@ -1427,7 +1567,7 @@ func complete_building(p: Vector2i) -> void:
 	last_event = "Finished building " + b.kind
 
 func _is_hero_hall(kind: String) -> bool:
-	for cls in HERO_CLASSES:
+	for cls in hero_classes:
 		if _class_attracted_to(cls, kind):
 			return true
 	return false
@@ -1435,7 +1575,7 @@ func _is_hero_hall(kind: String) -> bool:
 func _class_attracted_to(cls: String, kind: String) -> bool:
 	# M7.1: a hall can draw more than one class (the blacksmith signs
 	# warriors as well as dwarves), so a row may list its halls.
-	var want = HERO_CLASSES[cls].attracted_by
+	var want = hero_classes[cls].attracted_by
 	if want is Array:
 		return want.has(kind)
 	return want == kind
@@ -1479,7 +1619,7 @@ func update() -> void:
 	_guard_respawn()
 	# Growth from delivered labor, when the larder can support another mouth.
 	if pop < pop_cap and pop < fed_capacity() \
-			and food_delivered - growth_mark >= GROWTH_FOOD:
+			and food_delivered - growth_mark >= growth_food:
 		pop += 1
 		growth_mark = food_delivered
 		last_event = "A villager arrived"
@@ -1551,13 +1691,13 @@ func _seed_starting_buildings() -> void:
 					if not can_build_at(p, kind):
 						continue
 					buildings[p] = {"kind": kind, "complete": true, "tax": 0,
-						"progress": BUILD_WORK_TICKS,
+						"progress": build_work_ticks,
 						"hp": building_max_hp(kind), "max_hp": building_max_hp(kind)}
 					if kind == "farm":
 						farms += 1
 					else:
 						houses += 1
-						pop_cap += HOUSE_CAPACITY_POP
+						pop_cap += house_capacity_pop
 					placed = true
 					break
 				if placed:
@@ -1572,10 +1712,10 @@ func _sync_peasants() -> void:
 	# The realm always keeps at least one pair of hands: an empty larder or a
 	# warband camped on the keep must not leave the capital with nobody to
 	# bring in food or mend its walls.
-	var want: int = maxi(1, mini(pop, PEASANT_AGENT_CAP))
+	var want: int = maxi(1, mini(pop, peasant_agent_cap))
 	var have := _peasant_count()
 	while have < want:
-		if have > 0 and _hostile_near(keep_pos, PEASANT_SPAWN_THREAT_RADIUS):
+		if have > 0 and _hostile_near(keep_pos, peasant_spawn_threat_radius):
 			break
 		_spawn_peasant()
 		have += 1
@@ -1635,53 +1775,53 @@ func _halls_tick() -> void:
 
 func _blacksmith_tick(b: Dictionary) -> void:
 	b.forge = int(b.get("forge", 0)) + 1
-	if int(b.forge) < GEAR_FORGE_TICKS:
+	if int(b.forge) < gear_forge_ticks:
 		return
 	b.forge = 0
-	if int(b.get("gear", 0)) >= GEAR_STOCK_CAP:
+	if int(b.get("gear", 0)) >= gear_stock_cap:
 		return
 	b.gear = int(b.get("gear", 0)) + 1
 	gear_forged += 1
 
 func _wizard_tower_tick(p: Vector2i, b: Dictionary) -> void:
 	b.channel = int(b.get("channel", 0)) + 1
-	if int(b.channel) >= MANA_TRICKLE_TICKS:
+	if int(b.channel) >= mana_trickle_ticks:
 		b.channel = 0
-		if int(b.get("mana", 0)) < MANA_STOCK_CAP:
+		if int(b.get("mana", 0)) < mana_stock_cap:
 			b.mana = int(b.get("mana", 0)) + 1
 			mana_channeled += 1
 	b.scry = int(b.get("scry", 0)) + 1
-	if int(b.scry) >= TOWER_SCRY_TICKS:
+	if int(b.scry) >= tower_scry_ticks:
 		b.scry = 0
-		_stamp_explored(p, TOWER_REVEAL)
+		_stamp_explored(p, tower_reveal)
 
 func _ranger_hut_tick(p: Vector2i, b: Dictionary) -> void:
 	b.watch = int(b.get("watch", 0)) + 1
-	if int(b.watch) < RANGER_WATCH_TICKS:
+	if int(b.watch) < ranger_watch_ticks:
 		return
 	b.watch = 0
 	# The ranger's watch lights the wilder ground around the hut; the trails
 	# they walk are what makes the map's edges known to the realm.
-	_stamp_explored(p, RANGER_REVEAL)
+	_stamp_explored(p, ranger_reveal)
 
 func _mead_hall_tick(b: Dictionary) -> void:
 	b.brew = int(b.get("brew", 0)) + 1
-	if int(b.brew) < MEAD_BREW_TICKS:
+	if int(b.brew) < mead_brew_ticks:
 		return
 	b.brew = 0
-	if int(b.get("morale", 0)) < MEAD_STOCK_CAP:
+	if int(b.get("morale", 0)) < mead_stock_cap:
 		b.morale = int(b.get("morale", 0)) + 1
 		mead_brewed += 1
 
 func _herbalist_grove_tick(p: Vector2i, b: Dictionary) -> void:
 	b.grow = int(b.get("grow", 0)) + 1
-	if int(b.grow) >= HERB_GROW_TICKS:
+	if int(b.grow) >= herb_grow_ticks:
 		b.grow = 0
-		if int(b.get("herbs", 0)) < HERB_STOCK_CAP:
+		if int(b.get("herbs", 0)) < herb_stock_cap:
 			b.herbs = int(b.get("herbs", 0)) + 1
 			herbs_grown += 1
 	b.tend = int(b.get("tend", 0)) + 1
-	if int(b.tend) < HERB_CURE_TICKS:
+	if int(b.tend) < herb_cure_ticks:
 		return
 	b.tend = 0
 	if int(b.get("herbs", 0)) <= 0:
@@ -1882,7 +2022,7 @@ func _nearest_peasant_near(center: Vector2i, radius: int):
 func _has_raid_target(from: Vector2i) -> bool:
 	if _nearest_raid_target(from).x >= 0:
 		return true
-	return _nearest_peasant_near(from, PEASANT_SIGHT) != null
+	return _nearest_peasant_near(from, peasant_sight) != null
 
 func _hostile_near(center: Vector2i, radius: int) -> bool:
 	# Used to keep peasants from repairing under the enemy's nose.
@@ -2088,7 +2228,7 @@ func _ranger_calm_at(p: Vector2i) -> bool:
 	return false
 
 func _accrue_tax() -> void:
-	if tick % TAX_RATE_TICKS != 0:
+	if tick % tax_rate_ticks != 0:
 		return
 	for p in buildings:
 		var b: Dictionary = buildings[p]
@@ -2198,7 +2338,7 @@ func _nearest_free_farm(from: Vector2i) -> Vector2i:
 			continue
 		if is_cursed(p):
 			continue # a cursed field yields nothing; farmers stay away
-		if _farm_workers(p) >= FARM_WORKERS_PER_FARM:
+		if _farm_workers(p) >= farm_workers_per_farm:
 			continue
 		var d := Vector2(p).distance_squared_to(Vector2(from))
 		if d < best_d:
@@ -2209,7 +2349,7 @@ func _nearest_free_farm(from: Vector2i) -> Vector2i:
 # --- M3: goblins & guards --------------------------------------------------
 
 func _roll_den_food() -> int:
-	return rng.randi_range(DEN_START_FOOD_MIN, DEN_START_FOOD_MAX)
+	return rng.randi_range(den_start_food_min, den_start_food_max)
 
 func _spawn_dens() -> void:
 	# Dens prefer mountain shoulders whose doorstep is actually connected to
@@ -2217,7 +2357,7 @@ func _spawn_dens() -> void:
 	# wild ground will do. Preference is a chance, not a hard restriction, so
 	# the realm's lairs ring every approach instead of only the mountain
 	# border.
-	for i in DEN_SEED_COUNT:
+	for i in den_seed_count:
 		var p := _pick_goblin_den_site()
 		if p.x < 0:
 			break
@@ -2237,14 +2377,14 @@ func _pick_goblin_den_site() -> Vector2i:
 		return wild
 	return _mountain_edge_site()
 
-func _wild_ground_site(min_keep := DEN_WILD_MIN,
-		clearance := DEN_CIV_CLEARANCE, attempts := 160) -> Vector2i:
+func _wild_ground_site(min_keep := den_wild_min,
+		clearance := den_civ_clearance, attempts := 160) -> Vector2i:
 	# Any reachable wild tile (grass, woods, or marsh) away from the realm,
 	# clear of buildings and works, and not already a lair.
 	for _i in attempts:
 		var p := Vector2i(
-			rng.randi_range(2, world.SIZE_X - 3),
-			rng.randi_range(2, world.SIZE_Y - 3))
+			rng.randi_range(2, world.size_x - 3),
+			rng.randi_range(2, world.size_y - 3))
 		var t: int = world.get_terrain(p)
 		if t != world.GRASS and t != world.FOREST and t != world.SWAMP:
 			continue
@@ -2307,7 +2447,7 @@ func _try_spawn_den() -> bool:
 	# The wild regrows lairs from time to time, but shy of civilization:
 	# a site must sit far from the keep and clear of every building. Hills
 	# are the favourite cradle; wild ground is the fallback.
-	if rng.randf() > DEN_SPAWN_CHANCE:
+	if rng.randf() > den_spawn_chance:
 		return false
 	var pick := _pick_goblin_den_site()
 	if pick.x < 0:
@@ -2403,7 +2543,7 @@ func _dens_tick() -> void:
 		var idle: Array = idle_by_home.get(p, [])
 		if den.intent == "muster":
 			# Gathering a warband: hold the home goblins and watch for quorum.
-			if idle.size() >= MIN_WARBAND \
+			if idle.size() >= min_warband \
 					and _has_raid_target(p):
 				_launch_raid(p, idle)
 			else:
@@ -2447,9 +2587,9 @@ func _den_muster(p: Vector2i, den: Dictionary, pop: int) -> void:
 		# never stays empty, and a hunted den can slowly rebuild.
 		_spawn_goblin(p)
 		return
-	if int(den.food) < MUSTER_FOOD_COST:
+	if int(den.food) < muster_food_cost:
 		return # hungry den: no new goblins
-	den.food = int(den.food) - MUSTER_FOOD_COST
+	den.food = int(den.food) - muster_food_cost
 	_spawn_goblin(p)
 
 func _den_pick_mood(p: Vector2i, den: Dictionary, idle: Array) -> void:
@@ -2477,7 +2617,7 @@ func _den_pick_mood(p: Vector2i, den: Dictionary, idle: Array) -> void:
 			den.intent_left = 30 + rng.randi_range(0, 30)
 			_warband_behave(AgentC.FORAGE, idle)
 		"raid":
-			if idle.size() < MIN_WARBAND:
+			if idle.size() < min_warband:
 				# Too few raiders home: call them in and hold a muster until
 				# the warband is ready (or the patience runs out).
 				den.intent = "muster"
@@ -2532,7 +2672,7 @@ func _launch_raid(den_pos: Vector2i, idle: Array) -> void:
 		den.intent = "rest"
 		den.intent_left = maxi(int(den.intent_left), 20)
 		return
-	var prey = _nearest_peasant_near(den_pos, PEASANT_SIGHT)
+	var prey = _nearest_peasant_near(den_pos, peasant_sight)
 	if prey != null:
 		# A worker within reach is easier plunder than a fortified hall.
 		for a in idle:
@@ -2559,7 +2699,7 @@ func _goblin_tick(idle_goblins: Array, mustering: Dictionary) -> void:
 		if a.adjacent_to(a.home) and a.hp < a.max_hp:
 			a.heal_cd -= 1
 			if a.heal_cd <= 0:
-				a.heal_cd = DEN_HEAL_TICKS
+				a.heal_cd = den_heal_ticks
 				a.hp = mini(a.hp + 1, a.max_hp)
 		# A den gathering a warband holds its goblins at home.
 		if mustering.has(a.home):
@@ -2583,7 +2723,7 @@ func _goblin_behave(g, roll: String) -> void:
 			g.assign(_wilds_spot(g.home, 8, g.tile()), AgentC.WANDER)
 			g.behavior_left = 15 + rng.randi_range(0, 20)
 		"prowl":
-			var prey = _nearest_peasant_near(g.tile(), PEASANT_SIGHT)
+			var prey = _nearest_peasant_near(g.tile(), peasant_sight)
 			if prey != null:
 				g.chase(prey)
 				g.behavior_left = 20 + rng.randi_range(0, 20)
@@ -2694,10 +2834,10 @@ func raid_strike(p: Vector2i, goblin) -> bool:
 	var loot := 0
 	match b.kind:
 		"farm":
-			loot = FARM_PLUNDER
+			loot = farm_plunder
 			goblin.loot_kind = "food"
 		"house", "guardhouse":
-			loot = mini(gold, HOUSE_PLUNDER)
+			loot = mini(gold, house_plunder)
 			gold -= loot
 			goblin.loot_kind = "gold"
 	_raze_building(p)
@@ -2714,7 +2854,7 @@ func _remove_building(p: Vector2i) -> Dictionary:
 				farms -= 1
 			"house":
 				houses -= 1
-				pop_cap = maxi(1, pop_cap - HOUSE_CAPACITY_POP)
+				pop_cap = maxi(1, pop_cap - house_capacity_pop)
 			"guardhouse":
 				_remove_guards_of(p)
 			"tavern":
@@ -2773,7 +2913,7 @@ func raid_returned(goblin) -> void:
 	deliver(goblin)
 	if loot > 0 and dens.has(goblin.home):
 		var den: Dictionary = dens[goblin.home]
-		if int(den.level) < DEN_MAX_LEVEL:
+		if int(den.level) < den_max_level:
 			den.level = int(den.level) + 1
 			last_event = "The goblin den grows bolder"
 
@@ -2835,7 +2975,7 @@ func _roll_guard_behavior(g) -> void:
 			g.behavior_left = rng.randi_range(guard_idle_min, guard_idle_max)
 
 func _within_leash(t: Vector2i) -> bool:
-	return Vector2(t).distance_to(Vector2(keep_pos)) <= GUARD_LEASH
+	return Vector2(t).distance_to(Vector2(keep_pos)) <= guard_leash
 
 func _guard_quarry_in_leash(g, gob) -> bool:
 	# A guard's leash runs around the Palace and around his own
@@ -2854,13 +2994,13 @@ func _guard_quarry_in_leash(g, gob) -> bool:
 		anchors.append(g.home)
 	for anchor in anchors:
 		var gob_d := Vector2(gob.tile()).distance_to(Vector2(anchor))
-		if gob_d <= GUARD_LEASH:
+		if gob_d <= guard_leash:
 			return true
-		if gob_d <= GUARD_LEASH + 4.0 and gob.purpose == AgentC.RAID \
+		if gob_d <= guard_leash + 4.0 and gob.purpose == AgentC.RAID \
 				and (gob.state == AgentC.TO_TARGET or gob.state == AgentC.ACTING) \
 				and buildings.has(gob.target) \
 				and bool(buildings[gob.target].get("complete", false)) \
-				and Vector2(gob.target).distance_to(Vector2(anchor)) <= GUARD_LEASH:
+				and Vector2(gob.target).distance_to(Vector2(anchor)) <= guard_leash:
 			return true
 	return false
 
@@ -2876,7 +3016,7 @@ func _guard_respawn() -> void:
 		for a in agents:
 			if a.kind == "guard" and a.home == p:
 				alive += 1
-		if alive >= GUARDS_PER_GUARDHOUSE:
+		if alive >= guards_per_guardhouse:
 			if b.has("retrain"):
 				b.erase("retrain")
 			continue
@@ -2916,8 +3056,8 @@ func _pick_goblin(gobs: Array, from: Vector2i, engaged: Dictionary, guard = null
 
 func _patrol_spot(home: Vector2i) -> Vector2i:
 	for i in 8:
-		var p := home + Vector2i(rng.randi_range(-GUARD_PATROL_RADIUS, GUARD_PATROL_RADIUS),
-			rng.randi_range(-GUARD_PATROL_RADIUS, GUARD_PATROL_RADIUS))
+		var p := home + Vector2i(rng.randi_range(-guard_patrol_radius, guard_patrol_radius),
+			rng.randi_range(-guard_patrol_radius, guard_patrol_radius))
 		if world != null and world.in_bounds(p) and world.get_terrain(p) != world.MOUNTAIN \
 				and world.get_terrain(p) != world.WATER and building_origin_at(p).x < 0:
 			return p
@@ -2929,7 +3069,7 @@ func is_hostile_den(p: Vector2i) -> bool:
 	return dens.has(p) and DEN_KINDS[dens[p].get("kind", "goblin_den")].hostile
 
 func _wild_den_site(kind_key: String, near := Vector2i(-99, -99), near_r := 0,
-		clearance := DEN_CIV_CLEARANCE, min_keep := DEN_WILD_MIN) -> Vector2i:
+		clearance := den_civ_clearance, min_keep := den_wild_min) -> Vector2i:
 	# A suitable squat for a den: right terrain, clear of every other den
 	# and building, and (unless migrating toward prey) far from the keep.
 	if DEN_KINDS[kind_key].site == "mountain_edge":
@@ -2942,8 +3082,8 @@ func _wild_den_site(kind_key: String, near := Vector2i(-99, -99), near_r := 0,
 		terrain_want = world.SWAMP
 	var best := Vector2i(-1, -1)
 	var pool := []
-	for y in world.SIZE_Y:
-		for x in world.SIZE_X:
+	for y in world.size_y:
+		for x in world.size_x:
 			var p := Vector2i(x, y)
 			if world.get_terrain(p) != terrain_want or dens.has(p) \
 					or building_origin_at(p).x >= 0 or terrain_works.has(p):
@@ -2979,8 +3119,8 @@ func _reachable_mountain_edges() -> Array:
 	_edge_cache_version = world.version
 	return _edge_cache
 
-func _mountain_edge_pool(clearance := DEN_CIV_CLEARANCE,
-		min_keep := DEN_WILD_MIN) -> Array:
+func _mountain_edge_pool(clearance := den_civ_clearance,
+		min_keep := den_wild_min) -> Array:
 	# Reachable mountain shoulders the realm could actually march on — the
 	# ground kobolds, gnomes and other hillfolk squat.
 	var pool := []
@@ -3002,7 +3142,7 @@ func _mountain_edge_pool(clearance := DEN_CIV_CLEARANCE,
 	return pool
 
 func _mountain_edge_site(near := Vector2i(-99, -99), near_r := 0,
-		clearance := DEN_CIV_CLEARANCE, min_keep := DEN_WILD_MIN) -> Vector2i:
+		clearance := den_civ_clearance, min_keep := den_wild_min) -> Vector2i:
 	var pool := _mountain_edge_pool(clearance, min_keep)
 	if near_r > 0:
 		var near_pool := []
@@ -3019,14 +3159,14 @@ func _seed_wild_dens() -> void:
 	# ecology's own regrowth top it up from there. Candidate sites are pooled
 	# once so filling a large map does not rescan every tile for every lair.
 	var pools := _wild_seed_pools()
-	for _round in MAP_AREA_SCALE:
+	for _round in map_area_scale:
 		_seed_wild_round(pools)
 	wild_respawn_rest_left = wild_den_rest + rng.randi_range(0, 120)
 
 func _wild_seed_pools() -> Dictionary:
 	var pools := {"grass": [], "forest": [], "swamp": [], "mountain": []}
-	for y in world.SIZE_Y:
-		for x in world.SIZE_X:
+	for y in world.size_y:
+		for x in world.size_x:
 			var p := Vector2i(x, y)
 			var t: int = world.get_terrain(p)
 			var key := ""
@@ -3049,8 +3189,8 @@ func _wild_seed_pools() -> Dictionary:
 	return pools
 
 func _pop_seed_site(pools: Dictionary, key: String, near := Vector2i(-99, -99),
-		near_r := 0, clearance := DEN_CIV_CLEARANCE,
-		min_keep := DEN_WILD_MIN, proximity_bias := 0.0) -> Vector2i:
+		near_r := 0, clearance := den_civ_clearance,
+		min_keep := den_wild_min, proximity_bias := 0.0) -> Vector2i:
 	var pool: Array = pools.get(key, [])
 	if pool.is_empty():
 		return Vector2i(-1, -1)
@@ -3138,7 +3278,7 @@ func _seed_wild_round(pools: Dictionary) -> void:
 	# The old feud: a kobold burrow and a gnome enclave squat neighbouring
 	# hill shoulders — claims nearly overlapping from the start, so the
 	# tension ledger has something to grind on.
-	var kb := _pop_seed_site(pools, "mountain", keep_pos, 0, DEN_CIV_CLEARANCE, DEN_WILD_MIN, 80.0)
+	var kb := _pop_seed_site(pools, "mountain", keep_pos, 0, den_civ_clearance, den_wild_min, 80.0)
 	if kb.x >= 0:
 		var gn := _pop_seed_site(pools, "mountain", kb, den_claim_radius)
 		if gn.x < 0:
@@ -3151,7 +3291,7 @@ func _seed_wild_round(pools: Dictionary) -> void:
 	# Roads are dangerous: a bandit camp squats the nearer wilds, and a coven
 	# haunts the woods closest to the settled fields — both within striking
 	# distance of the realm's traffic from the first day.
-	var camp := _pop_seed_site(pools, "grass", keep_pos, 0, DEN_CIV_CLEARANCE, 10, 60.0)
+	var camp := _pop_seed_site(pools, "grass", keep_pos, 0, den_civ_clearance, 10, 60.0)
 	if camp.x < 0:
 		camp = _pop_seed_site(pools, "grass")
 	if camp.x >= 0:
@@ -3162,7 +3302,7 @@ func _seed_wild_round(pools: Dictionary) -> void:
 	if coven.x >= 0:
 		_place_wild_den("hag_coven", coven)
 
-func _place_wild_den(kind_key: String, p: Vector2i, food := WILD_DEN_FOOD_START) -> void:
+func _place_wild_den(kind_key: String, p: Vector2i, food := wild_den_food_start) -> void:
 	dens[p] = {
 		"kind": kind_key,
 		"level": 1,
@@ -3180,7 +3320,7 @@ func _place_wild_den(kind_key: String, p: Vector2i, food := WILD_DEN_FOOD_START)
 			_spawn_creature(unit, p)
 	elif role == "raider":
 		_spawn_bandit(p)
-	if not fog_enabled or not explored[p.y * world.SIZE_X + p.x]:
+	if not fog_enabled or not explored[p.y * world.size_x + p.x]:
 		return
 	# Charted ground at placement time: count it as spotted land only.
 	if DEN_KINDS[kind_key].spies_as != "":
@@ -3237,7 +3377,7 @@ func _wild_dens_tick() -> void:
 			den.regrow = int(den.regrow) + 1
 			if int(den.regrow) >= prey_regrow_ticks:
 				den.regrow = 0
-				den.food = mini(int(den.food) + 1, PREY_FOOD_CAP)
+				den.food = mini(int(den.food) + 1, prey_food_cap)
 		elif row.role == "predator" and int(den.food) > 0:
 			# A pack eats: the larder drains between kills, so hunger (and
 			# therefore hunting) comes round on its own.
@@ -3289,8 +3429,8 @@ func _habitat_ok(p: Vector2i, habitat: Dictionary) -> bool:
 	var r: int = int(habitat.get("radius", den_claim_radius))
 	var n := 0
 	var tiles: PackedByteArray = world.tiles
-	var sx: int = world.SIZE_X
-	var sy: int = world.SIZE_Y
+	var sx: int = world.size_x
+	var sy: int = world.size_y
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			if dx * dx + dy * dy > r * r:
@@ -3442,10 +3582,10 @@ func hunt_strike(p: Vector2i, hunter) -> void:
 	# wolves want meat, not ashes).
 	var taken := 0
 	if dens.has(p):
-		taken = mini(CREATURE_STATS[hunter.species].carry, int(dens[p].food))
+		taken = mini(creature_stats[hunter.species].carry, int(dens[p].food))
 		dens[p].food = int(dens[p].food) - taken
 	elif buildings.has(p) and buildings[p].complete:
-		taken = FARM_PLUNDER
+		taken = farm_plunder
 		last_event = "%s strip a farm's stores in the night!" % _species_title(hunter.species)
 	hunts_made += 1
 	hunter.carrying = taken
@@ -3483,7 +3623,7 @@ func _predator_claim_kill(target) -> void:
 			best = a
 	if best == null:
 		return
-	best.carrying = CREATURE_STATS[best.species].carry
+	best.carrying = creature_stats[best.species].carry
 	best.loot_kind = "food"
 	best.target_agent = null
 	best.state = AgentC.RETURNING
@@ -3555,9 +3695,9 @@ func _roll_creature_behavior(a) -> void:
 	# close. They prey on wildlife, goblins, or people, whichever is closest.
 	var food := int(den.get("food", 0))
 	var max_hunters := 1
-	if food <= PREDATOR_STARVING_FOOD:
+	if food <= predator_starving_food:
 		max_hunters = 2
-	elif food <= PREDATOR_HUNGRY_FOOD:
+	elif food <= predator_hungry_food:
 		max_hunters = 1
 	else:
 		max_hunters = 1
@@ -3607,11 +3747,11 @@ func _init_tension() -> void:
 	# Normalize the hand-written content keys so every pair lands under the
 	# same sorted key no matter which side the content sheet listed first.
 	tension = {}
-	for k in FACTION_BASE_TENSION:
+	for k in faction_base_tension:
 		var parts: PackedStringArray = k.split("|")
 		if parts.size() != 2:
 			continue
-		tension[_pair_key(parts[0], parts[1])] = int(FACTION_BASE_TENSION[k])
+		tension[_pair_key(parts[0], parts[1])] = int(faction_base_tension[k])
 
 func _pair_key(a: String, b: String) -> String:
 	return (a + "|" + b) if a < b else (b + "|" + a)
@@ -3853,7 +3993,7 @@ func _bandit_tick() -> void:
 		if a.adjacent_to(a.home) and a.hp < a.max_hp:
 			a.heal_cd -= 1
 			if a.heal_cd <= 0:
-				a.heal_cd = DEN_HEAL_TICKS
+				a.heal_cd = den_heal_ticks
 				a.hp = mini(a.hp + 1, a.max_hp)
 		if int(a.behavior_left) > 0:
 			a.behavior_left -= 1
@@ -3957,11 +4097,11 @@ func post_explore_bounty(p: Vector2i) -> bool:
 	if not explore_bounties.has(p) and not can_post_explore_bounty(p):
 		last_event = "Only reachable uncharted ground can take an explore bounty"
 		return false
-	if gold < BOUNTY_FEE:
+	if gold < bounty_fee:
 		last_event = "Not enough gold for the explore bounty"
 		return false
-	gold -= BOUNTY_FEE
-	var net: int = BOUNTY_FEE - BOUNTY_OVERHEAD
+	gold -= bounty_fee
+	var net: int = bounty_fee - bounty_overhead
 	if explore_bounties.has(p):
 		explore_bounties[p].reward += net
 	else:
@@ -3978,12 +4118,12 @@ func post_bounty(den_pos: Vector2i) -> bool:
 	if not dens.has(den_pos):
 		last_event = "There is no lair to post a bounty on"
 		return false
-	if gold < BOUNTY_FEE:
+	if gold < bounty_fee:
 		last_event = "Not enough gold for the bounty"
 		return false
-	gold -= BOUNTY_FEE
+	gold -= bounty_fee
 	# The fee funds the flag; only the net amount is ever claimable.
-	var net: int = BOUNTY_FEE - BOUNTY_OVERHEAD
+	var net: int = bounty_fee - bounty_overhead
 	if bounties.has(den_pos):
 		bounties[den_pos].reward += net
 	else:
@@ -4040,7 +4180,7 @@ func _attraction_mix() -> Dictionary:
 		var b: Dictionary = buildings[p]
 		if not b.complete:
 			continue
-		for cls in HERO_CLASSES:
+		for cls in hero_classes:
 			if not _class_attracted_to(cls, b.kind):
 				continue
 			# A druid smells a defiled realm from the road and turns back:
@@ -4058,7 +4198,7 @@ func _spawn_hero(cls: String) -> void:
 	var a = AgentC.new()
 	a.setup(self, "hero", hall)
 	a.hero_class = cls
-	a.max_hp = int(HERO_CLASSES[cls].hp)
+	a.max_hp = int(hero_classes[cls].hp)
 	a.hp = a.max_hp
 	a.home = hall
 	match cls:
@@ -4087,7 +4227,7 @@ func _spawn_hero(cls: String) -> void:
 	if buildings.has(hall):
 		origin = String(buildings[hall].kind).replace("_", " ")
 	last_event = "A %s strides out of the %s" \
-		% [HERO_CLASSES[cls].title, origin]
+		% [hero_classes[cls].title, origin]
 
 func _pick_hall(cls: String) -> Vector2i:
 	# A random complete hall that attracts the class; the keep is the
@@ -4161,11 +4301,11 @@ func _travel_distance(from: Vector2i, to: Vector2i) -> float:
 func _den_bounty_difficulty(p: Vector2i, from: Vector2i) -> float:
 	# Long roads and strong lairs make a purse costlier to claim.
 	var hp := float(dens.get(p, {}).get("hp", den_hp))
-	return 1.0 + _travel_distance(from, p) / BOUNTY_DISTANCE_SCALE \
-		+ hp / BOUNTY_HP_SCALE
+	return 1.0 + _travel_distance(from, p) / bounty_distance_scale \
+		+ hp / bounty_hp_scale
 
 func _explore_bounty_difficulty(p: Vector2i, from: Vector2i) -> float:
-	return 1.0 + _travel_distance(from, p) / EXPLORE_DISTANCE_SCALE
+	return 1.0 + _travel_distance(from, p) / explore_distance_scale
 
 func _bounty_appeal(p: Vector2i, from: Vector2i) -> float:
 	if not bounties.has(p):
@@ -4225,17 +4365,17 @@ func hero_goal_scores(h) -> Dictionary:
 	# about; the world decides what is actually available — and the fog
 	# decides what the hero has heard of. Dens and loot in uncharted land
 	# simply do not exist as options yet.
-	var w: Dictionary = HERO_CLASSES[h.hero_class].weights
+	var w: Dictionary = hero_classes[h.hero_class].weights
 	var scores := {}
-	if h.pouch >= HERO_PURSE_TARGET and _count_complete("market") > 0:
+	if h.pouch >= hero_purse_target and _count_complete("market") > 0:
 		scores["shop"] = 10 + int(w.treasure)
 	# Forged gear beats a heavier purse for anyone who expects a fight.
 	# Wizards hoard scrolls and pay sages instead; the forge is not for them.
-	if h.hero_class != "wizard" and h.pouch >= GEAR_COST \
-			and h.gear < HERO_GEAR_MAX \
+	if h.hero_class != "wizard" and h.pouch >= gear_cost \
+			and h.gear < hero_gear_max \
 			and _nearest_forge_with_gear(h.tile()).x >= 0:
 		scores["gear"] = 12 + int(w.get("smite_evil", 0))
-	if h.fatigue >= HERO_FATIGUE_MAX:
+	if h.fatigue >= hero_fatigue_max:
 		scores["rest"] = 12 + h.fatigue
 	if not bounties.is_empty() and int(w.bounty) > 0:
 		# Bounties fly only over dens the player could see, so they are
@@ -4296,7 +4436,7 @@ func hero_goal_scores(h) -> Dictionary:
 		# Prayer is for the weary: a fresh paladin has evil to smite.
 		scores["pray"] = int(w.pray) * 2
 	if int(w.get("carouse", 0)) > 0 and taverns > 0 \
-			and h.fatigue < HERO_FATIGUE_MAX:
+			and h.fatigue < hero_fatigue_max:
 		# Ale and dice scale with the purse: a hero with plunder to burn
 		# leans hard toward the tavern; a broke one mostly stays home.
 		# (The market still outranks it while the purse is worth banking.)
@@ -4325,10 +4465,10 @@ func _leave_target(from: Vector2i) -> Vector2i:
 	# A departing hero heads for the nearest reachable rim of the map, where
 	# the road runs on to whatever realm will have them.
 	var rims := []
-	for y in world.SIZE_Y:
-		for x in world.SIZE_X:
-			if x > 3 and x < world.SIZE_X - 4 \
-					and y > 3 and y < world.SIZE_Y - 4:
+	for y in world.size_y:
+		for x in world.size_x:
+			if x > 3 and x < world.size_x - 4 \
+					and y > 3 and y < world.size_y - 4:
 				continue
 			var p := Vector2i(x, y)
 			if _open_ground(p):
@@ -4442,7 +4582,7 @@ func _explore_frontier_target(from: Vector2i, depth_cap := -1) -> Vector2i:
 			depth[n] = next_depth
 			# BFS order means the first uncharted tile found is the
 			# shortest walk from here.
-			if explored[n.y * world.SIZE_X + n.x] == 0:
+			if explored[n.y * world.size_x + n.x] == 0:
 				return n
 			queue.append(n)
 	return Vector2i(-1, -1)
@@ -4459,7 +4599,7 @@ func _hero_frontier_target(h) -> Vector2i:
 	# a ranger still knows the wilds lie somewhere beyond it.
 	if h.hero_class == "ranger":
 		return _explore_frontier_target(h.tile(),
-			world.SIZE_X + world.SIZE_Y)
+			world.size_x + world.size_y)
 	return spot
 
 func _explore_target(from: Vector2i) -> Vector2i:
@@ -4491,7 +4631,7 @@ func _pick_hero_goal(h, scores: Dictionary) -> String:
 	# the table keeps a chance — heroes have moods, not gears. Scores
 	# square into weights so a fat bounty or a full purse really pulls,
 	# while idle options still surface now and then.
-	if scores.has("rest") and h.fatigue >= HERO_FATIGUE_MAX:
+	if scores.has("rest") and h.fatigue >= hero_fatigue_max:
 		return "rest"
 	var total := 0
 	var seed := 0
@@ -4538,7 +4678,7 @@ func _hero_aggro_tick() -> void:
 			continue
 		if a.state == AgentC.FLEEING or a.fighting:
 			continue
-		if a.fatigue >= HERO_FATIGUE_MAX:
+		if a.fatigue >= hero_fatigue_max:
 			continue
 		if a.purpose == AgentC.REST or a.purpose == AgentC.SHOP:
 			continue
@@ -4678,15 +4818,15 @@ func _hero_goal_valid(h) -> bool:
 		"pray":
 			return h.fatigue >= 2 and _count_complete("shrine") > 0
 		"carouse":
-			return h.fatigue < HERO_FATIGUE_MAX and taverns > 0
+			return h.fatigue < hero_fatigue_max and taverns > 0
 		"shop":
-			return h.pouch >= HERO_PURSE_TARGET \
+			return h.pouch >= hero_purse_target \
 				and _count_complete("market") > 0
 		"gear":
-			return h.pouch >= GEAR_COST and h.gear < HERO_GEAR_MAX \
+			return h.pouch >= gear_cost and h.gear < hero_gear_max \
 				and _nearest_forge_with_gear(h.tile()).x >= 0
 		"rest":
-			return h.fatigue >= HERO_FATIGUE_MAX
+			return h.fatigue >= hero_fatigue_max
 		"assist":
 			return (buildings.has(t) and not buildings[t].complete) \
 				or terrain_works.has(t)
@@ -4700,7 +4840,7 @@ func _hero_resume(h) -> bool:
 	# resumed: with nothing to finish, the hero may as well choose anew.
 	# Overriding needs still win: a hero who is spent or badly hurt turns
 	# in to rest before marching out again.
-	if h.fatigue >= HERO_FATIGUE_MAX or h.hp <= h.flee_threshold():
+	if h.fatigue >= hero_fatigue_max or h.hp <= h.flee_threshold():
 		return false
 	if not _hero_goal_valid(h):
 		return false
@@ -4854,7 +4994,7 @@ func dismiss_hero(h) -> bool:
 		hero_leave(h)
 	else:
 		last_event = "The %s is dismissed from the realm" \
-			% HERO_CLASSES[h.hero_class].title
+			% hero_classes[h.hero_class].title
 	return true
 
 func hero_leave(h) -> void:
@@ -4865,7 +5005,7 @@ func hero_leave(h) -> void:
 	_record_hero_history(h, cause)
 	_removals.append(h)
 	heroes_departed += 1
-	last_event = "The %s leaves the realm" % HERO_CLASSES[h.hero_class].title
+	last_event = "The %s leaves the realm" % hero_classes[h.hero_class].title
 
 func _druid_depart(h) -> void:
 	if _removals.has(h):
@@ -4879,7 +5019,7 @@ func _druid_depart(h) -> void:
 func _hero_xp_to_next(level: int) -> int:
 	# Linear step with a gentle exponential tail: level 1 is cheap, and each
 	# further level asks a little more than the last beyond the linear share.
-	return int(round(HERO_XP_PER_LEVEL * level * pow(HERO_XP_GROWTH, level - 1)))
+	return int(round(hero_xp_per_level * level * pow(hero_xp_growth, level - 1)))
 
 func _hero_level_check(h) -> void:
 	while h.xp >= _hero_xp_to_next(h.level):
@@ -4900,7 +5040,7 @@ func _hero_level_check(h) -> void:
 			h.path = []
 			h.fighting = false
 			h.decision_left = 0
-		last_event = "%s rises to level %d" % [HERO_CLASSES[h.hero_class].title, h.level]
+		last_event = "%s rises to level %d" % [hero_classes[h.hero_class].title, h.level]
 
 func _hero_gain_xp(h, n: int) -> void:
 	h.xp += n
@@ -4911,14 +5051,14 @@ func hero_activity_xp(h, activity: String) -> int:
 	# full lesson from their primary pursuit. Dabbling elsewhere still
 	# teaches something — a quarter as much — so heroes grow along the path
 	# their personality already favors. Combat XP is handled separately.
-	var gained: int = int(HERO_ACTIVITY_XP.get(activity, 0))
+	var gained: int = int(hero_activity_xp_rewards.get(activity, 0))
 	var overrides: Dictionary = HERO_ACTIVITY_XP_OVERRIDES.get(h.hero_class, {})
 	if overrides.has(activity):
 		gained = int(overrides[activity])
 	if gained <= 0:
 		return 0
 	if String(HERO_CORE_ACTIVITY.get(h.hero_class, "")) != activity:
-		gained = int(round(gained * HERO_OFF_PRIMARY_XP))
+		gained = int(round(gained * hero_off_primary_xp))
 	_hero_gain_xp(h, gained)
 	return gained
 
@@ -4930,7 +5070,7 @@ func hero_explore(h) -> void:
 		h.pouch += reward
 		explore_bounties_paid += reward
 		last_event = "The %s charts the bounty ground and claims the purse!" \
-			% HERO_CLASSES[h.hero_class].title
+			% hero_classes[h.hero_class].title
 	hero_activity_xp(h, "explore")
 	_hero_finish(h)
 
@@ -4942,17 +5082,17 @@ func hero_buy_gear(h) -> void:
 	var b: Dictionary = buildings.get(p, {})
 	if b.is_empty() or b.kind != "blacksmith" or not b.complete:
 		return
-	if int(b.get("gear", 0)) <= 0 or h.gear >= HERO_GEAR_MAX \
-			or h.pouch < GEAR_COST:
+	if int(b.get("gear", 0)) <= 0 or h.gear >= hero_gear_max \
+			or h.pouch < gear_cost:
 		return
 	b.gear = int(b.gear) - 1
 	h.gear += 1
-	h.pouch -= GEAR_COST
-	gold += GEAR_COST
-	gear_sales += GEAR_COST
+	h.pouch -= gear_cost
+	gold += gear_cost
+	gear_sales += gear_cost
 	h.fatigue += 1
 	_hero_finish(h)
-	last_event = "The %s buys forged gear" % HERO_CLASSES[h.hero_class].title
+	last_event = "The %s buys forged gear" % hero_classes[h.hero_class].title
 
 func hero_shop(h) -> void:
 	# Heroes bank their plunder at the market; the realm profits from
@@ -4961,7 +5101,7 @@ func hero_shop(h) -> void:
 		gold += h.pouch
 		market_sales += h.pouch
 		h.pouch = 0
-		last_event = "The %s spends loot at the market" % HERO_CLASSES[h.hero_class].title
+		last_event = "The %s spends loot at the market" % hero_classes[h.hero_class].title
 	h.fatigue += 1
 	_hero_finish(h)
 
@@ -4986,7 +5126,7 @@ func hero_carouse(h) -> void:
 	h.leisure_left = hero_leisure_cooldown
 	var b: Dictionary = buildings.get(h.target, {})
 	if b.get("kind", "") == "tavern" and b.get("complete", false):
-		var row: Dictionary = BUILD_TAX["tavern"]
+		var row: Dictionary = build_tax["tavern"]
 		b.tax = mini(int(b.tax) + 1, int(row.cap))
 		hero_activity_xp(h, "carouse")
 	_hero_finish(h)
@@ -4996,7 +5136,7 @@ func hero_protect(h) -> void:
 	# larder, a little breathing room for the land.
 	var den: Dictionary = dens.get(h.target, {})
 	if not den.is_empty() and not is_hostile_den(h.target):
-		den.food = mini(int(den.food) + 1, PREY_FOOD_CAP)
+		den.food = mini(int(den.food) + 1, prey_food_cap)
 		wilderness_tended += 1
 		if rng.randi_range(0, 2) == 0:
 			last_event = "A druid tends the wilds"
@@ -5031,7 +5171,7 @@ func hero_hunt(h) -> void:
 					break
 			if not any_left:
 				_clear_den(h.target)
-				last_event = "The %s hunts the %s to ruin" % [HERO_CLASSES[h.hero_class].title, DEN_KINDS[den.get("kind", "rabbit_warren")].title.to_lower()]
+				last_event = "The %s hunts the %s to ruin" % [hero_classes[h.hero_class].title, DEN_KINDS[den.get("kind", "rabbit_warren")].title.to_lower()]
 		hero_activity_xp(h, "hunt")
 	h.fatigue += 1
 	h.leisure_left = hero_leisure_cooldown
@@ -5042,7 +5182,7 @@ func hero_take_loot(h) -> void:
 		h.pouch += int(loot_piles[h.target])
 		loot_piles.erase(h.target)
 		hero_activity_xp(h, "treasure")
-		last_event = "The %s pockets the dropped loot" % HERO_CLASSES[h.hero_class].title
+		last_event = "The %s pockets the dropped loot" % hero_classes[h.hero_class].title
 	h.fatigue += 1
 	_hero_finish(h)
 
@@ -5069,7 +5209,7 @@ func hero_assault_tick(h) -> void:
 		h.purpose = ""
 		h.fatigue += 1
 		_hero_finish(h)
-		last_event = "The %s's work at the den is done" % HERO_CLASSES[h.hero_class].title
+		last_event = "The %s's work at the den is done" % hero_classes[h.hero_class].title
 		return
 	if not _close_on_den(h, h.quest_den):
 		h.work_left = 2
@@ -5151,26 +5291,26 @@ func adjacent_foes(a) -> int:
 	return n
 
 func hero_accuracy(h) -> float:
-	return minf(HERO_ACCURACY_MAX, HERO_BASE_ACCURACY \
-		+ HERO_ACCURACY_PER_LEVEL * float(h.level - 1))
+	return minf(hero_accuracy_max, hero_base_accuracy \
+		+ hero_accuracy_per_level * float(h.level - 1))
 
 func hero_melee_damage(h) -> int:
-	return HERO_BASE_DAMAGE + floori(float(h.level - 1) \
-		/ float(HERO_DAMAGE_LEVEL_STEP)) + int(h.gear)
+	return hero_base_damage + floori(float(h.level - 1) \
+		/ float(hero_damage_level_step)) + int(h.gear)
 
 func guard_accuracy(g) -> float:
-	return minf(GUARD_ACCURACY_MAX, GUARD_BASE_ACCURACY \
-		+ GUARD_ACCURACY_PER_LEVEL * float(g.level - 1))
+	return minf(guard_accuracy_max, guard_base_accuracy \
+		+ guard_accuracy_per_level * float(g.level - 1))
 
 func guard_melee_damage(g) -> int:
-	return GUARD_BASE_DAMAGE
+	return guard_base_damage
 
 func monster_accuracy(m) -> float:
-	return minf(MONSTER_ACCURACY_MAX, MONSTER_BASE_ACCURACY \
-		+ MONSTER_ACCURACY_PER_LEVEL * float(m.level - 1))
+	return minf(monster_accuracy_max, monster_base_accuracy \
+		+ monster_accuracy_per_level * float(m.level - 1))
 
 func monster_melee_damage(m) -> int:
-	return MONSTER_BASE_DAMAGE
+	return monster_base_damage
 
 # Aliases for other fighter names.
 func goblin_accuracy(m): return monster_accuracy(m)
@@ -5391,10 +5531,10 @@ func _clear_den(p: Vector2i) -> void:
 			claimant.pouch += reward
 			bounties_paid += reward
 			last_event = "The %s clears the %s and claims the bounty!" \
-				% [HERO_CLASSES[claimant.hero_class].title, title.to_lower()]
+				% [hero_classes[claimant.hero_class].title, title.to_lower()]
 		else:
 			last_event = "A %s storms the %s and prevails!" \
-				% [HERO_CLASSES[claimant.hero_class].title, title.to_lower()]
+				% [hero_classes[claimant.hero_class].title, title.to_lower()]
 	elif reward > 0:
 		last_event = "The den fell to the watch; the bounty goes unclaimed"
 	else:
@@ -5453,7 +5593,7 @@ func _reap() -> void:
 	if guard_fell:
 		last_event = "A guard fell in battle!"
 	elif fallen_hero_class != "":
-		last_event = "A %s has fallen in battle!" % HERO_CLASSES[fallen_hero_class].title
+		last_event = "A %s has fallen in battle!" % hero_classes[fallen_hero_class].title
 	elif peasant_fell:
 		last_event = "A peasant was slain by raiders!"
 	for x in _removals:

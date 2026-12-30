@@ -25,6 +25,34 @@ const MOUNTAIN_BLOBS := 8 * MAP_SCALE
 const MOUNTAIN_BLOB_SIZE := 16
 const MOUNTAIN_BLOB_RADIUS := 4.5
 
+# Live mirrors of the size/blob consts above (same pattern as kingdom.gd):
+# the uppercase consts stay the code defaults, the lowercase vars are what
+# generation reads, so pre-game settings can retune the wilderness before
+# generate() runs. configure() derives the counts from the map scale;
+# explicit blob settings applied afterwards win over the derived counts.
+var map_scale: int = MAP_SCALE
+var base_size_x: int = BASE_SIZE_X
+var base_size_y: int = BASE_SIZE_Y
+var size_x: int = SIZE_X
+var size_y: int = SIZE_Y
+var forest_blobs: int = FOREST_BLOBS
+var forest_blob_size: int = FOREST_BLOB_SIZE
+var swamp_blobs: int = SWAMP_BLOBS
+var swamp_blob_size: int = SWAMP_BLOB_SIZE
+var mountain_blobs: int = MOUNTAIN_BLOBS
+var mountain_blob_size: int = MOUNTAIN_BLOB_SIZE
+var mountain_blob_radius: float = MOUNTAIN_BLOB_RADIUS
+
+func configure(p_map_scale: int, p_base_size_x: int, p_base_size_y: int) -> void:
+	map_scale = maxi(1, p_map_scale)
+	base_size_x = maxi(8, p_base_size_x)
+	base_size_y = maxi(8, p_base_size_y)
+	size_x = base_size_x * map_scale
+	size_y = base_size_y * map_scale
+	forest_blobs = 9 * map_scale * map_scale
+	swamp_blobs = 9 * map_scale * map_scale
+	mountain_blobs = 8 * map_scale
+
 const DIRS_ALL := [
 	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
@@ -40,15 +68,15 @@ var _astar_dirty := true
 
 func generate(seed_value: int) -> void:
 	rng.seed = seed_value
-	tiles.resize(SIZE_X * SIZE_Y)
+	tiles.resize(size_x * size_y)
 	tiles.fill(GRASS)
-	for x in SIZE_X:
-		for y in SIZE_Y:
-			var border := x == 0 or y == 0 or x == SIZE_X - 1 or y == SIZE_Y - 1
-			var inner := x == 1 or y == 1 or x == SIZE_X - 2 or y == SIZE_Y - 2
+	for x in size_x:
+		for y in size_y:
+			var border := x == 0 or y == 0 or x == size_x - 1 or y == size_y - 1
+			var inner := x == 1 or y == 1 or x == size_x - 2 or y == size_y - 2
 			if border or (inner and rng.randf() < 0.5):
 				set_terrain(Vector2i(x, y), MOUNTAIN)
-	var lake := Vector2i(rng.randi_range(4, SIZE_X - 5), rng.randi_range(4, SIZE_Y - 5))
+	var lake := Vector2i(rng.randi_range(4, size_x - 5), rng.randi_range(4, size_y - 5))
 	for j in 8:
 		var p := lake + Vector2i(rng.randi_range(-1, 1), rng.randi_range(-1, 1))
 		if get_terrain(p) == GRASS:
@@ -58,17 +86,17 @@ func generate(seed_value: int) -> void:
 	# Seeds are chosen first, then the blobs grow together so neither type
 	# can crowd the other out.
 	var blobs: Array = []
-	_seed_blobs(blobs, FOREST, FOREST_BLOBS, FOREST_BLOB_SIZE)
-	_seed_blobs(blobs, SWAMP, SWAMP_BLOBS, SWAMP_BLOB_SIZE)
-	_seed_blobs(blobs, MOUNTAIN, MOUNTAIN_BLOBS, MOUNTAIN_BLOB_SIZE, MOUNTAIN_BLOB_RADIUS)
+	_seed_blobs(blobs, FOREST, forest_blobs, forest_blob_size)
+	_seed_blobs(blobs, SWAMP, swamp_blobs, swamp_blob_size)
+	_seed_blobs(blobs, MOUNTAIN, mountain_blobs, mountain_blob_size, mountain_blob_radius)
 	_grow_blobs(blobs)
-	for x in range(SIZE_X / 2 - 6, SIZE_X / 2 + 7):
-		for y in range(SIZE_Y / 2 - 6, SIZE_Y / 2 + 7):
+	for x in range(size_x / 2 - 6, size_x / 2 + 7):
+		for y in range(size_y / 2 - 6, size_y / 2 + 7):
 			set_terrain(Vector2i(x, y), GRASS)
 	# Keep the capital's approaches open: an outcrop may not crowd the keep
 	# or the ground its first fields and houses need.
-	for x in range(SIZE_X / 2 - 8, SIZE_X / 2 + 9):
-		for y in range(SIZE_Y / 2 - 8, SIZE_Y / 2 + 9):
+	for x in range(size_x / 2 - 8, size_x / 2 + 9):
+		for y in range(size_y / 2 - 8, size_y / 2 + 9):
 			var p := Vector2i(x, y)
 			if get_terrain(p) == MOUNTAIN:
 				set_terrain(p, GRASS)
@@ -80,7 +108,7 @@ func _seed_blobs(blobs: Array, terrain: int, count: int, size: int,
 	for i in count:
 		var c := Vector2i(-1, -1)
 		for attempt in 80:
-			var p := Vector2i(rng.randi_range(3, SIZE_X - 4), rng.randi_range(3, SIZE_Y - 4))
+			var p := Vector2i(rng.randi_range(3, size_x - 4), rng.randi_range(3, size_y - 4))
 			if get_terrain(p) != GRASS:
 				continue
 			var clear := true
@@ -128,11 +156,11 @@ func _grow_blobs(blobs: Array) -> void:
 func get_terrain(p: Vector2i) -> int:
 	if not in_bounds(p):
 		return MOUNTAIN
-	return tiles[p.y * SIZE_X + p.x]
+	return tiles[p.y * size_x + p.x]
 
 func set_terrain(p: Vector2i, t: int) -> void:
 	if in_bounds(p):
-		var i: int = p.y * SIZE_X + p.x
+		var i: int = p.y * size_x + p.x
 		if tiles[i] == t:
 			return
 		tiles[i] = t
@@ -140,7 +168,7 @@ func set_terrain(p: Vector2i, t: int) -> void:
 		version += 1
 
 func in_bounds(p: Vector2i) -> bool:
-	return p.x >= 0 and p.y >= 0 and p.x < SIZE_X and p.y < SIZE_Y
+	return p.x >= 0 and p.y >= 0 and p.x < size_x and p.y < size_y
 
 func is_buildable(p: Vector2i) -> bool:
 	return in_bounds(p) and get_terrain(p) == GRASS
@@ -176,12 +204,12 @@ func _ensure_astar() -> void:
 		return
 	if _astar == null:
 		_astar = AStarGrid2D.new()
-		_astar.region = Rect2i(0, 0, SIZE_X, SIZE_Y)
+		_astar.region = Rect2i(0, 0, size_x, size_y)
 		_astar.cell_size = Vector2.ONE
 		_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 		_astar.update()
-	for y in SIZE_Y:
-		for x in SIZE_X:
+	for y in size_y:
+		for x in size_x:
 			var p := Vector2i(x, y)
 			_astar.set_point_solid(p, not _walkable(p))
 	for p in _blocked:
@@ -257,8 +285,8 @@ func mountain_edge_sites() -> Array:
 	# Mountain tiles with at least one walkable neighbour — where dens can
 	# squat and send warbands down into the realm.
 	var sites: Array = []
-	for y in SIZE_Y:
-		for x in SIZE_X:
+	for y in size_y:
+		for x in size_x:
 			var p := Vector2i(x, y)
 			if get_terrain(p) != MOUNTAIN:
 				continue
@@ -269,8 +297,8 @@ func mountain_edge_sites() -> Array:
 	return sites
 
 func find_terrain(t: int) -> Vector2i:
-	for y in SIZE_Y:
-		for x in SIZE_X:
-			if tiles[y * SIZE_X + x] == t:
+	for y in size_y:
+		for x in size_x:
+			if tiles[y * size_x + x] == t:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)

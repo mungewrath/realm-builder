@@ -113,7 +113,7 @@ func setup(w, sim_ref) -> void:
 	world = w
 	sim = sim_ref
 	buildings = sim.buildings
-	_bake_scale = 2.0 if world.SIZE_X <= 96 else 1.0
+	_bake_scale = 2.0 if world.size_x <= 96 else 1.0
 	scale = Vector2(MAX_SCALE, MAX_SCALE)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	set_process(true)
@@ -215,10 +215,10 @@ func _process(_delta: float) -> void:
 		if elapsed < _tick_length:
 			queue_redraw()
 func _chunk_cols() -> int:
-	return (world.SIZE_X + CHUNK_TILES - 1) / CHUNK_TILES
+	return (world.size_x + CHUNK_TILES - 1) / CHUNK_TILES
 
 func _chunk_rows() -> int:
-	return (world.SIZE_Y + CHUNK_TILES - 1) / CHUNK_TILES
+	return (world.size_y + CHUNK_TILES - 1) / CHUNK_TILES
 
 func _sync_chunks() -> void:
 	# Keep a small ring of baked chunks around the camera. Chunks are baked on
@@ -312,8 +312,8 @@ func _rebuild_fog() -> void:
 	if world == null or sim == null:
 		_fog_texture = null
 		return
-	var w: int = world.SIZE_X
-	var h: int = world.SIZE_Y
+	var w: int = world.size_x
+	var h: int = world.size_y
 	_explored_view = sim.explored.duplicate()
 	# One pixel per tile, white RGB: the fog colour is supplied by the draw
 	# modulate. Linear filtering smooths the frontier on the GPU, so there is
@@ -434,7 +434,7 @@ func _clamp_position() -> void:
 	if world == null:
 		return
 	var view := get_viewport_rect().size
-	var content := Vector2(world.SIZE_X, world.SIZE_Y) * TILE * scale.x
+	var content := Vector2(world.size_x, world.size_y) * TILE * scale.x
 	position.x = _clamp_axis(position.x, content.x, view.x)
 	position.y = _clamp_axis(position.y, content.y, view.y)
 
@@ -464,11 +464,11 @@ func _paint_terrain(c: CanvasItem, rect: Rect2i) -> void:
 	# buildings, dens, agents) are redrawn by the main view each frame.
 	var x0 := maxi(rect.position.x, 0)
 	var y0 := maxi(rect.position.y, 0)
-	var x1 := mini(rect.end.x, world.SIZE_X)
-	var y1 := mini(rect.end.y, world.SIZE_Y)
+	var x1 := mini(rect.end.x, world.size_x)
+	var y1 := mini(rect.end.y, world.size_y)
 	for y in range(y0, y1):
 		for x in range(x0, x1):
-			var t: int = world.tiles[y * world.SIZE_X + x]
+			var t: int = world.tiles[y * world.size_x + x]
 			var origin := Vector2(x * TILE, y * TILE)
 			c.draw_rect(Rect2(origin, Vector2(TILE - 1, TILE - 1)), TERRAIN_COLORS[t])
 			match t:
@@ -490,7 +490,7 @@ func _draw() -> void:
 	# explored layer changes, so the veil costs a single quad per frame.
 	if _fog_texture != null:
 		draw_texture_rect(_fog_texture,
-			Rect2(Vector2.ZERO, Vector2(world.SIZE_X, world.SIZE_Y) * TILE),
+			Rect2(Vector2.ZERO, Vector2(world.size_x, world.size_y) * TILE),
 			false, FOG_DARK)
 	if sim != null and sim.get("terrain_works") != null:
 		for p in sim.terrain_works:
@@ -578,7 +578,7 @@ func _draw_placement() -> void:
 		else Color(1.0, 0.28, 0.22)
 	# Outline the footprint plus the required breathing room, with small cut
 	# corners so the ghost reads as a placement card, not a slab.
-	var pad: int = int(sim.BUILDING_PADDING) if sim != null else 2
+	var pad: int = int(sim.building_padding_tiles) if sim != null else 2
 	var pad_origin := origin - Vector2(TILE * pad, TILE * pad)
 	var pad_size := footprint + Vector2(TILE * pad * 2, TILE * pad * 2)
 	var pad_points := _beveled_rect(Rect2(pad_origin, pad_size), 6.0)
@@ -619,8 +619,8 @@ func _fog_level(p: Vector2i) -> int:
 		return 2
 	if not world.in_bounds(p):
 		return 0
-	var i: int = p.y * world.SIZE_X + p.x
-	if _explored_view.size() == world.SIZE_X * world.SIZE_Y:
+	var i: int = p.y * world.size_x + p.x
+	if _explored_view.size() == world.size_x * world.size_y:
 		return 2 if _explored_view[i] == 1 else 0
 	return 2 if sim.explored[i] == 1 else 0
 
@@ -1035,7 +1035,7 @@ func _draw_terrain_work(p: Vector2i, work: Dictionary) -> void:
 		col, 2.0)
 	draw_line(origin + Vector2(8, 8), origin + Vector2(TILE - 12, TILE - 14),
 		col, 1.0)
-	var frac: float = clampf(float(work.progress) / float(sim.TERRAIN_WORK_TICKS),
+	var frac: float = clampf(float(work.progress) / float(sim.terrain_work_ticks),
 		0.0, 1.0)
 	draw_rect(Rect2(origin + Vector2(6, TILE - 7),
 		Vector2((TILE - 12) * frac, 3)), col)
