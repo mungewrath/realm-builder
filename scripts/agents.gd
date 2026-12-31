@@ -198,7 +198,8 @@ func assign(dest: Vector2i, new_purpose: String) -> bool:
 	target = dest
 	state = TO_TARGET
 	path = kingdom.path_for(self, dest)
-	if path.is_empty() and not kingdom.at_assigned_target(self, dest, new_purpose):
+	# A unit inside a building builds its path after it exits.
+	if path.is_empty() and exit_pending.x < 0 and not kingdom.at_assigned_target(self, dest, new_purpose):
 		state = IDLE
 		purpose = ""
 		target = Vector2i(-1, -1)

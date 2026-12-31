@@ -29,14 +29,18 @@ func setup(w, sim_ref, view_ref: Node2D) -> void:
 	world = w
 	sim = sim_ref
 	map_view = view_ref
-	_px = clampf(288.0 / float(w.size_x), 1.0, 3.0)
-	custom_minimum_size = Vector2(w.size_x * _px, w.size_y * _px)
-	size = custom_minimum_size
+	fit_to(Vector2(288, 220))
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	if map_view != null and map_view.has_signal("fog_revealed"):
 		map_view.fog_revealed.connect(_on_fog_revealed)
 	set_process(true)
+	queue_redraw()
+
+func fit_to(bounds: Vector2, display_scale: float = 1.0) -> void:
+	_px = minf(3.0, minf(bounds.x / world.size_x, bounds.y / world.size_y)) * display_scale
+	custom_minimum_size = Vector2(world.size_x, world.size_y) * _px
+	size = custom_minimum_size
 	queue_redraw()
 
 func _process(_delta: float) -> void:

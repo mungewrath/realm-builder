@@ -5,16 +5,11 @@ extends PanelContainer
 # Layout is master-detail: an index of sections on the left (wide screens)
 # or as a first page (narrow/phone screens), the selected section's rows as
 # a page with a Back button, and a Share page for export/import/reset. On
-# narrow/phone screens rows stack vertically (label above a full-width
-# control) and fonts/touch targets scale up so the screen stays usable on
-# an iPhone in either orientation. _maybe_relayout() rebuilds on bucketed
-# viewport changes (rotation/resize) without thrashing while dragging.
+# narrow screens rows stack vertically with full-width controls.
 #
-# Touch input never uses sliders or the OS text keyboard: numeric rows show
-# a large value button that opens an in-app numeric keypad dialog (so a
-# scroll drag can never nudge a slider, and editing works on iOS where the
-# soft keyboard is unreliable), and booleans are big On/Off toggle buttons.
-# Desktop keeps sliders and spin boxes.
+# On touch, numeric rows open a dedicated editor with a large slider for
+# suitable ranges and a keypad for exact entry. This keeps sliders out of
+# the scrolling list. Desktop keeps inline sliders and spin boxes.
 # Changes are emitted immediately so main.gd can apply them live and
 # persist them; structural ("restart") values are stored right away and
 # take effect on the next realm start. All glyphs are plain ASCII so they
@@ -27,6 +22,7 @@ signal save_requested
 signal changed(key, value)
 signal changed_all
 
+const UI := preload("res://scripts/responsive_ui.gd")
 const TITLES := {
 	"start": "Game Start & World",
 	"economy": "Economy, Buildings & Costs",
@@ -43,9 +39,8 @@ var in_game := false
 
 var _rows := {}
 var _bodies := {}
-var _headers := {}
 var _status: Label
-var _subtitle: Label
+var _status_text := ""
 var _start_button: Button
 var _restart_button: Button
 var _load_button: Button
@@ -59,9 +54,7 @@ var _page := "index" # index | detail | share
 var _section := "start"
 var _compact := false
 var _touch := false
-var _ui_scale := 1.0
-var _last_vp := Vector2(1280, 720)
-var _bucket := -999999.0
+var _wide_editor := true
 # -1 = auto (from viewport), 0 = wide, 1 = compact (also touch). Tests use this.
 var _force_compact := -1
 var _index_pane: Control
@@ -71,6 +64,9 @@ var _detail_title: Label
 var _back_button: Button
 var _next_button: Button
 var _index_buttons := {}
+var _detail_scroll: ScrollContainer
+var _realm_actions: BoxContainer
+var _page_host: Control
 
 # In-app numeric editor dialog (touch mode).
 var _editor_layer: Control
@@ -78,6 +74,9 @@ var _editor_title: Label
 var _editor_hint: Label
 var _editor_display: Label
 var _editor_error: Label
+var _editor_slider: HSlider
+var _editor_card: PanelContainer
+var _editor_scroll: ScrollContainer
 var _editor_key := ""
 var _editor_text := ""
 
@@ -91,11 +90,8 @@ func setup(p_settings, p_in_game: bool) -> void:
 	in_game = p_in_game
 	_connect_viewport()
 	if not _built:
-		var m := _current_metrics()
-		_ui_scale = float(m.scale)
-		_compact = bool(m.compact)
-		_touch = bool(m.touch)
-		_bucket = roundf(_ui_scale * 4.0)
+		_read_layout()
+		theme = UI.button_theme()
 		_build()
 		_built = true
 	_apply_mode()
@@ -107,7 +103,7 @@ func _connect_viewport() -> void:
 		return
 	var vp = get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_maybe_relayout):
-		vp.size_changed.connect(_maybe_relayout)
+		vp.size_changed.connect(_maybe_relayout, CONNECT_DEFERRED)
 
 
 func set_in_game(on: bool) -> void:
@@ -123,8 +119,10 @@ func set_has_save(has_save: bool) -> void:
 
 
 func set_status(msg: String) -> void:
+	_status_text = msg
 	if _status != null:
 		_status.text = msg
+		_status.visible = not msg.is_empty()
 
 
 # --- Responsive metrics ---------------------------------------------------------
@@ -144,63 +142,34 @@ func _is_touch_display() -> bool:
 	return false
 
 
-func _compute_metrics(vp: Vector2, win_px: Vector2, dpr: float,
-		touch: bool = false) -> Dictionary:
-	# css_per_logical: how many CSS points one logical (viewport) pixel maps
-	# to on this display. Desktop windows sit at >=1 (no boost); a phone -
-	# landscape or portrait - lands well below 1, so fonts and touch targets
-	# are scaled up by the inverse to stay legible. Pure function for tests.
-	var css_per_logical := 1.0
-	if win_px.x > 0 and vp.x > 0:
-		var css_w := win_px.x
-		if dpr > 1.0:
-			css_w /= dpr
-		css_per_logical = css_w / vp.x
-	var s := clampf(1.0 / maxf(css_per_logical, 0.05), 1.0, 2.6)
-	var compact := vp.x < 900.0 or vp.y > vp.x or s >= 1.35
-	var use_touch := touch
-	if _force_compact == 0:
-		compact = false
-		use_touch = false
-	elif _force_compact == 1:
-		compact = true
-		use_touch = true
-	return {"scale": s, "compact": compact, "touch": use_touch}
-
-
-func _current_metrics() -> Dictionary:
-	_last_vp = _viewport_size()
-	return _compute_metrics(_last_vp, DisplayServer.window_get_size(),
-		DisplayServer.screen_get_scale(), _is_touch_display())
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED and _built:
-		_maybe_relayout()
+func _read_layout() -> void:
+	var vp := _viewport_size()
+	_compact = UI.compact(vp) if _force_compact == -1 else _force_compact == 1
+	# Narrow pointer windows get the same controls, including in emulators
+	# that do not report a touchscreen to Godot.
+	_touch = (_compact or _is_touch_display()) if _force_compact == -1 else _compact
+	_wide_editor = vp.x >= 550
 
 
 func _maybe_relayout() -> void:
 	if not _built or settings == null:
 		return
-	var m := _current_metrics()
-	var bucket: float = roundf(float(m.scale) * 4.0)
-	if bucket == _bucket and bool(m.compact) == _compact and bool(m.touch) == _touch:
-		return
-	_bucket = bucket
-	_ui_scale = float(m.scale)
-	_compact = bool(m.compact)
-	_touch = bool(m.touch)
-	rebuild_screen()
+	var before := [_compact, _touch, _wide_editor]
+	_read_layout()
+	if before != [_compact, _touch, _wide_editor]:
+		rebuild_screen()
+	else:
+		_layout_editor()
 
 
 func rebuild_screen() -> void:
 	if settings == null:
 		return
-	var m := _current_metrics()
-	_ui_scale = float(m.scale)
-	_compact = bool(m.compact)
-	_touch = bool(m.touch)
-	_bucket = roundf(_ui_scale * 4.0)
+	_read_layout()
+	var draft := _editor_text
+	var editing := _editor_key
+	var import_text := _import_edit.text if is_instance_valid(_import_edit) else ""
+	var detail_offset := _detail_scroll.scroll_vertical if is_instance_valid(_detail_scroll) else 0
 	_editor_key = ""
 	_editor_text = ""
 	for c in get_children():
@@ -208,16 +177,17 @@ func rebuild_screen() -> void:
 		c.free()
 	_rows.clear()
 	_bodies.clear()
-	_headers.clear()
 	_index_buttons.clear()
 	_build()
 	refresh_values()
 	_apply_mode()
 	_apply_page_visibility()
-
-
-func _fs(base: int) -> int:
-	return maxi(10, int(round(float(base) * _ui_scale)))
+	_import_edit.text = import_text
+	_detail_scroll.set_deferred("scroll_vertical", detail_offset)
+	if not editing.is_empty():
+		_open_editor(editing)
+		_editor_text = draft
+		_editor_update_display()
 
 
 # --- Navigation -----------------------------------------------------------------
@@ -225,9 +195,10 @@ func _fs(base: int) -> int:
 func show_section(section: String) -> void:
 	if settings == null or not settings.sections.has(section):
 		return
+	if section != _section or _page != "detail":
+		_detail_scroll.scroll_vertical = 0
 	_section = section
-	if _compact:
-		_page = "detail"
+	_page = "detail"
 	_apply_page_visibility()
 
 
@@ -261,7 +232,7 @@ func _apply_page_visibility() -> void:
 			_next_button.text = "Next: Share & Reset >"
 	for section in _index_buttons:
 		var b: Button = _index_buttons[section]
-		b.set_pressed_no_signal(section == _section and _page != "share")
+		b.set_pressed_no_signal(section == _section and _detail_pane.visible)
 
 
 func _apply_mode() -> void:
@@ -269,79 +240,65 @@ func _apply_mode() -> void:
 		_start_button.text = "Close" if in_game else "Back to Menu"
 	if _restart_button != null:
 		_restart_button.visible = in_game
+		_realm_actions.visible = in_game
 	if _load_button != null:
-		_load_button.visible = _has_save and in_game
+		_load_button.visible = _has_save and in_game and not _compact
 		_load_button.disabled = not _has_save
 	if _save_button != null:
-		_save_button.visible = in_game
+		_save_button.visible = in_game and not _compact
 
 
 # --- Building the pages -----------------------------------------------------------
 
 func _build() -> void:
-	var margin := 14.0 * _ui_scale
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.09, 0.12, 0.98)
-	bg.set_corner_radius_all(8)
-	bg.content_margin_left = margin
-	bg.content_margin_right = margin
-	bg.content_margin_top = 12.0 * _ui_scale
-	bg.content_margin_bottom = 12.0 * _ui_scale
-	add_theme_stylebox_override("panel", bg)
+	add_theme_stylebox_override("panel", UI.surface(Color("151e25")))
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", int(8 * _ui_scale))
+	vb.add_theme_constant_override("separation", 8)
 	vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(vb)
 
 	# Header: title plus the primary actions, always reachable on any page.
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", int(10 * _ui_scale))
+	head.add_theme_constant_override("separation", 8)
 	var title := Label.new()
-	title.text = "Realm Settings"
-	title.add_theme_font_size_override("font_size", _fs(28))
+	title.text = "Settings" if _compact else "Realm Settings"
+	title.add_theme_font_size_override("font_size", 25 if _compact else 28)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	_restart_button = _make_button("Restart Realm", 48)
+	_realm_actions = HBoxContainer.new()
+	_realm_actions.add_theme_constant_override("separation", 6)
+	_restart_button = _make_button("Restart", 48)
 	_restart_button.tooltip_text = "Reload with the current settings (world and start values apply)."
 	_restart_button.pressed.connect(func() -> void: restart_requested.emit())
-	head.add_child(_restart_button)
-	_save_button = _make_button("Save Now", 48)
+	_realm_actions.add_child(_restart_button)
+	_save_button = _make_button("Save", 48)
 	_save_button.tooltip_text = "Write the current realm to the save slot."
 	_save_button.pressed.connect(func() -> void: save_requested.emit())
-	head.add_child(_save_button)
-	_load_button = _make_button("Load Saved Realm", 48)
+	_realm_actions.add_child(_save_button)
+	_load_button = _make_button("Load", 48)
 	_load_button.tooltip_text = "Resume the saved realm using the current settings."
 	_load_button.pressed.connect(func() -> void: load_requested.emit())
-	head.add_child(_load_button)
+	_realm_actions.add_child(_load_button)
 	_start_button = _make_button("Back to Menu", 48)
-	_start_button.custom_minimum_size.x = 170.0 * _ui_scale
 	_start_button.pressed.connect(func() -> void: start_requested.emit())
 	head.add_child(_start_button)
 	vb.add_child(head)
 
-	_subtitle = Label.new()
-	_subtitle.text = ("Tune the realm before it begins. Most values apply right away; "
-		+ "values marked (restart) take effect on the next realm start (Restart Realm). "
-		+ "* marks changed values. Tap a value to edit it. "
-		+ "Changes save automatically in this browser/app and survive a refresh.")
-	if _compact and _last_vp.y > _last_vp.x:
-		_subtitle.text += " Tip: turned landscape, the controls are larger."
-	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle.add_theme_font_size_override("font_size", _fs(16))
-	vb.add_child(_subtitle)
-
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.add_theme_font_size_override("font_size", _fs(15))
+	_status.max_lines_visible = 2
+	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status.add_theme_font_size_override("font_size", 16)
 	_status.add_theme_color_override("font_color", Color(0.75, 0.82, 0.7))
-	_status.text = "Settings load automatically next time."
+	set_status(_status_text)
 	vb.add_child(_status)
 
 	var host := HBoxContainer.new()
-	host.add_theme_constant_override("separation", int(12 * _ui_scale))
+	host.add_theme_constant_override("separation", 12)
 	host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(host)
+	_page_host = vb
 
 	_index_pane = _build_index_pane()
 	host.add_child(_index_pane)
@@ -352,6 +309,11 @@ func _build() -> void:
 
 	_build_editor_layer()
 	add_child(_editor_layer)
+	var density := UI.MOBILE_DENSITY if _compact else 1.0
+	theme = UI.button_theme(density)
+	if _compact:
+		UI.scale_controls(self, density)
+	_layout_editor()
 	_built = true
 	_apply_page_visibility()
 
@@ -360,19 +322,18 @@ func _build_index_pane() -> Control:
 	var pane := VBoxContainer.new()
 	pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var heading := Label.new()
-	heading.text = "Sections"
-	heading.add_theme_font_size_override("font_size", _fs(18))
-	pane.add_child(heading)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = int(8.0 * _ui_scale)
+	var scroll := UI.scroll_body()
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", int(6 * _ui_scale))
+	list.add_theme_constant_override("separation", 6)
 	scroll.add_child(list)
 	pane.add_child(scroll)
+	var intro := Label.new()
+	intro.text = "Changes save automatically. Values marked (restart) apply to the next realm. An asterisk marks a change."
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_font_size_override("font_size", 16)
+	list.add_child(intro)
+	list.add_child(_realm_actions)
 	for section in settings.sections:
 		var keys: Array = settings.section_keys(section)
 		var modified := false
@@ -380,22 +341,20 @@ func _build_index_pane() -> Control:
 			if settings.is_user_modified(k):
 				modified = true
 				break
-		var b := Button.new()
+		var b := _make_button(_index_text(section, keys.size(), modified), 54)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", _fs(20))
-		b.custom_minimum_size = Vector2(0, 54.0 * _ui_scale)
-		b.text = _index_text(section, keys.size(), modified)
 		b.pressed.connect(show_section.bind(section))
 		list.add_child(b)
 		_index_buttons[section] = b
 	var share_btn := _make_button("Share, Export & Reset...", 54)
 	share_btn.tooltip_text = "Export/import a settings file and reset tweaks."
 	share_btn.pressed.connect(show_share)
-	pane.add_child(share_btn)
+	list.add_child(share_btn)
 	if not _compact:
-		pane.custom_minimum_size = Vector2(300.0 * _ui_scale, 0)
+		pane.custom_minimum_size.x = 290
+		pane.size_flags_horizontal = Control.SIZE_FILL
 	return pane
 
 
@@ -409,36 +368,39 @@ func _build_detail_pane() -> Control:
 	pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", int(10 * _ui_scale))
+	head.add_theme_constant_override("separation", 8)
 	_back_button = _make_button("< Sections", 48)
 	_back_button.pressed.connect(show_index)
 	head.add_child(_back_button)
 	_detail_title = Label.new()
-	_detail_title.add_theme_font_size_override("font_size", _fs(22))
+	_detail_title.add_theme_font_size_override("font_size", 22)
+	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(_detail_title)
+	if not _compact:
+		head.add_child(_detail_title)
 	var reset := _make_button("Reset section", 48)
 	reset.tooltip_text = "Reset this section to shipped defaults."
-	reset.add_theme_font_size_override("font_size", _fs(16))
+	reset.add_theme_font_size_override("font_size", 16)
 	reset.pressed.connect(func() -> void: _on_reset_section(_section))
 	head.add_child(reset)
 	pane.add_child(head)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = int(8.0 * _ui_scale)
+	var scroll := UI.scroll_body()
+	_detail_scroll = scroll
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", int(4 * _ui_scale))
+	list.add_theme_constant_override("separation", 8)
+	if _compact:
+		list.add_child(_detail_title)
 	scroll.add_child(list)
 	pane.add_child(scroll)
 	for section in settings.sections:
 		_build_section(list, section)
 	_next_button = _make_button("Next >", 52)
+	_next_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_next_button.pressed.connect(_on_next)
-	pane.add_child(_next_button)
+	list.add_child(_next_button)
 	return pane
 
 
@@ -455,26 +417,24 @@ func _build_share_pane() -> Control:
 	pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", int(10 * _ui_scale))
+	head.add_theme_constant_override("separation", 8)
 	var back := _make_button("< Sections", 48)
 	back.pressed.connect(show_index)
 	back.visible = _compact
 	head.add_child(back)
 	var heading := Label.new()
 	heading.text = "Share, Export & Reset"
-	heading.add_theme_font_size_override("font_size", _fs(22))
+	heading.add_theme_font_size_override("font_size", 22)
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(heading)
 	pane.add_child(head)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = int(8.0 * _ui_scale)
+	var scroll := UI.scroll_body()
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", int(10 * _ui_scale))
+	body.add_theme_constant_override("separation", 10)
 	scroll.add_child(body)
 	pane.add_child(scroll)
 
@@ -484,15 +444,16 @@ func _build_share_pane() -> Control:
 		+ "web build it downloads the file - save it as settings/game_settings.cfg "
 		+ "in source control and re-export to ship those values as defaults.")
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.add_theme_font_size_override("font_size", _fs(16))
+	desc.add_theme_font_size_override("font_size", 16)
 	body.add_child(desc)
 	var export_btn := _make_button("Export settings file", 52)
 	export_btn.pressed.connect(_on_export)
 	body.add_child(export_btn)
 	_import_edit = TextEdit.new()
 	_import_edit.placeholder_text = "Exported settings appear here - or paste a game_settings.cfg to import it."
-	_import_edit.custom_minimum_size = Vector2(0, 90.0 * _ui_scale)
-	_import_edit.add_theme_font_size_override("font_size", _fs(14))
+	_import_edit.custom_minimum_size.y = 100
+	_import_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_import_edit.add_theme_font_size_override("font_size", 16)
 	body.add_child(_import_edit)
 	var import_btn := _make_button("Import pasted settings", 52)
 	import_btn.pressed.connect(_on_import)
@@ -511,7 +472,7 @@ func _build_share_pane() -> Control:
 func _build_section(list: VBoxContainer, section: String) -> void:
 	var keys: Array = settings.section_keys(section)
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", int(3 * _ui_scale))
+	body.add_theme_constant_override("separation", 8)
 	body.visible = section == _section
 	list.add_child(body)
 	_bodies[section] = body
@@ -522,9 +483,8 @@ func _build_section(list: VBoxContainer, section: String) -> void:
 func _make_button(text: String, base_height: int) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, float(base_height) * _ui_scale)
-	b.add_theme_font_size_override("font_size", _fs(18))
+	b.custom_minimum_size = Vector2(UI.TARGET, base_height)
+	b.add_theme_font_size_override("font_size", 17)
 	return b
 
 
@@ -533,12 +493,13 @@ func _build_row(key: String) -> Control:
 	var scope_note := "  (restart)" if String(e.scope) == "restart" else ""
 	var label := Label.new()
 	label.text = String(e.label) + scope_note
-	label.add_theme_font_size_override("font_size", _fs(17))
+	label.add_theme_font_size_override("font_size", 17)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if _compact:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	else:
-		label.custom_minimum_size = Vector2(300.0 * _ui_scale, 0)
+		label.custom_minimum_size.x = 190
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var hint_text := String(e.get("hint", ""))
 	label.tooltip_text = ("%s\nDefault: %s" % [hint_text, str(e.default)]) \
@@ -550,16 +511,16 @@ func _build_row(key: String) -> Control:
 	var root: Control
 	if _compact:
 		var root_box := VBoxContainer.new()
-		root_box.add_theme_constant_override("separation", int(3 * _ui_scale))
+		root_box.add_theme_constant_override("separation", 4)
 		root_box.add_child(label)
 		var inner := HBoxContainer.new()
-		inner.add_theme_constant_override("separation", int(8 * _ui_scale))
+		inner.add_theme_constant_override("separation", 8)
 		root_box.add_child(inner)
 		root = root_box
 		ctrl_row = inner
 	else:
 		var root_box := HBoxContainer.new()
-		root_box.add_theme_constant_override("separation", int(8 * _ui_scale))
+		root_box.add_theme_constant_override("separation", 8)
 		root_box.add_child(label)
 		root = root_box
 		ctrl_row = root_box
@@ -567,12 +528,10 @@ func _build_row(key: String) -> Control:
 
 	if String(e.kind) == "bool":
 		if _touch:
-			var toggle := Button.new()
+			var toggle := _make_button("", 52)
 			toggle.toggle_mode = true
-			toggle.focus_mode = Control.FOCUS_NONE
 			toggle.text = "On" if bool(settings.values.get(key, e.default)) else "Off"
-			toggle.custom_minimum_size = Vector2(110.0 * _ui_scale, 52.0 * _ui_scale)
-			toggle.add_theme_font_size_override("font_size", _fs(20))
+			toggle.custom_minimum_size.x = 110
 			if _compact:
 				toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			toggle.toggled.connect(_on_check.bind(key))
@@ -581,16 +540,15 @@ func _build_row(key: String) -> Control:
 			rec["toggle"] = true
 		else:
 			var chk := CheckBox.new()
-			chk.custom_minimum_size = Vector2(60.0 * _ui_scale, 44.0 * _ui_scale)
+			chk.custom_minimum_size = Vector2(60, 48)
 			chk.toggled.connect(_on_check.bind(key))
 			ctrl_row.add_child(chk)
 			rec["check"] = chk
 	elif _touch:
-		var value_btn := Button.new()
-		value_btn.focus_mode = Control.FOCUS_NONE
+		var value_btn := _make_button("", 52)
 		value_btn.text = _format_number(e, float(settings.values.get(key, e.default)))
-		value_btn.add_theme_font_size_override("font_size", _fs(22))
-		value_btn.custom_minimum_size = Vector2(150.0 * _ui_scale, 52.0 * _ui_scale)
+		value_btn.add_theme_font_size_override("font_size", 20)
+		value_btn.custom_minimum_size.x = 134
 		if _compact:
 			value_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		value_btn.tooltip_text = "Tap to enter a value."
@@ -600,14 +558,13 @@ func _build_row(key: String) -> Control:
 	else:
 		var lo: float = float(e.min)
 		var hi: float = float(e.max)
-		var show_slider: bool = (hi - lo) / maxf(float(e.step), 0.0001) <= 2000.0
-		if show_slider:
+		if _has_slider(e):
 			var slider := HSlider.new()
 			slider.min_value = lo
 			slider.max_value = hi
 			slider.step = float(e.step)
 			slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			slider.custom_minimum_size = Vector2(110.0 * _ui_scale, 44.0 * _ui_scale)
+			slider.custom_minimum_size = Vector2(100, 48)
 			slider.value_changed.connect(_on_slider.bind(key))
 			ctrl_row.add_child(slider)
 			rec["slider"] = slider
@@ -615,12 +572,12 @@ func _build_row(key: String) -> Control:
 		spin.min_value = lo
 		spin.max_value = hi
 		spin.step = float(e.step)
-		spin.custom_minimum_size = Vector2(124.0 * _ui_scale, 44.0 * _ui_scale)
-		spin.add_theme_font_size_override("font_size", _fs(18))
+		spin.custom_minimum_size = Vector2(124, 48)
+		spin.add_theme_font_size_override("font_size", 18)
 		var le := spin.get_line_edit()
 		if le != null:
-			le.add_theme_font_size_override("font_size", _fs(18))
-			le.custom_minimum_size = Vector2(72.0 * _ui_scale, 0)
+			le.add_theme_font_size_override("font_size", 18)
+			le.custom_minimum_size.x = 72
 		spin.value_changed.connect(_on_spin.bind(key))
 		ctrl_row.add_child(spin)
 		rec["spin"] = spin
@@ -629,6 +586,9 @@ func _build_row(key: String) -> Control:
 
 
 # --- In-app numeric keypad dialog -------------------------------------------------
+
+func _has_slider(e: Dictionary) -> bool:
+	return (float(e.max) - float(e.min)) / maxf(float(e.step), 0.0001) <= 2000.0
 
 func _build_editor_layer() -> void:
 	_editor_layer = Control.new()
@@ -644,67 +604,75 @@ func _build_editor_layer() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_editor_layer.add_child(center)
 
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.12, 0.13, 0.17, 1.0)
-	sb.set_corner_radius_all(10)
-	var pad := 14.0 * _ui_scale
-	sb.content_margin_left = pad
-	sb.content_margin_right = pad
-	sb.content_margin_top = pad
-	sb.content_margin_bottom = pad
-	panel.add_theme_stylebox_override("panel", sb)
-	panel.custom_minimum_size = Vector2(
-		minf(_last_vp.x * 0.92, 430.0 * _ui_scale), 0)
-	center.add_child(panel)
+	_editor_card = PanelContainer.new()
+	_editor_card.add_theme_stylebox_override("panel", UI.surface(Color("202c35")))
+	center.add_child(_editor_card)
+	_editor_scroll = UI.scroll_body()
+	_editor_card.add_child(_editor_scroll)
 
-	var wide := _last_vp.x > _last_vp.y
 	var cols: BoxContainer
-	if wide:
+	if _wide_editor:
 		cols = HBoxContainer.new()
-		cols.add_theme_constant_override("separation", int(14 * _ui_scale))
 	else:
 		cols = VBoxContainer.new()
-		cols.add_theme_constant_override("separation", int(10 * _ui_scale))
-	panel.add_child(cols)
+	cols.add_theme_constant_override("separation", 8)
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_editor_scroll.add_child(cols)
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", int(6 * _ui_scale))
+	info.add_theme_constant_override("separation", 6)
 	cols.add_child(info)
 
 	_editor_title = Label.new()
 	_editor_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_editor_title.add_theme_font_size_override("font_size", _fs(20))
+	_editor_title.add_theme_font_size_override("font_size", 20)
 	info.add_child(_editor_title)
 
 	_editor_hint = Label.new()
 	_editor_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_editor_hint.add_theme_font_size_override("font_size", _fs(14))
+	_editor_hint.add_theme_font_size_override("font_size", 16)
 	_editor_hint.add_theme_color_override("font_color", Color(0.72, 0.76, 0.82))
 	info.add_child(_editor_hint)
 
 	_editor_display = Label.new()
 	_editor_display.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_editor_display.add_theme_font_size_override("font_size", _fs(36))
+	_editor_display.add_theme_font_size_override("font_size", 28)
+	_editor_display.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_editor_display.add_theme_color_override("font_color", Color(0.98, 0.94, 0.78))
-	_editor_display.custom_minimum_size = Vector2(0, 52.0 * _ui_scale)
+	_editor_display.custom_minimum_size.y = 38
 	_editor_display.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_child(_editor_display)
+	_editor_slider = HSlider.new()
+	_editor_slider.custom_minimum_size = Vector2(160, UI.TARGET)
+	var thumb := preload("res://scripts/slider_thumb.svg")
+	_editor_slider.add_theme_icon_override("grabber", thumb)
+	_editor_slider.add_theme_icon_override("grabber_highlight", thumb)
+	var track := UI.surface(Color("546674"), 0)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+	_editor_slider.add_theme_stylebox_override("slider", track)
+	_editor_slider.add_theme_stylebox_override("grabber_area", UI.surface(Color("b8935e"), 0))
+	_editor_slider.value_changed.connect(func(v: float) -> void:
+		if _editor_key != "":
+			_editor_text = _format_number(settings.entry(_editor_key), v)
+			_editor_error.text = ""
+			_editor_update_display())
+	info.add_child(_editor_slider)
 
 	_editor_error = Label.new()
 	_editor_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_editor_error.add_theme_font_size_override("font_size", _fs(15))
+	_editor_error.add_theme_font_size_override("font_size", 16)
 	_editor_error.add_theme_color_override("font_color", Color(0.95, 0.55, 0.5))
 	_editor_error.text = ""
 	info.add_child(_editor_error)
 
-	var bh := minf(54.0 * _ui_scale, maxf(46.0, _last_vp.y / 9.0))
+	var bh := UI.TARGET
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", int(6 * _ui_scale))
-	grid.add_theme_constant_override("v_separation", int(6 * _ui_scale))
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(grid)
 	for ch in ["7", "8", "9"]:
@@ -722,7 +690,7 @@ func _build_editor_layer() -> void:
 	grid.add_child(_keypad_button("+step", _editor_step.bind(1.0), bh))
 
 	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", int(8 * _ui_scale))
+	actions.add_theme_constant_override("separation", 8)
 	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var cancel := _keypad_button("Cancel", _close_editor, bh)
 	cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -730,7 +698,7 @@ func _build_editor_layer() -> void:
 	var apply := _keypad_button("Apply", _editor_apply, bh)
 	apply.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(apply)
-	if wide:
+	if _wide_editor:
 		var spacer := Control.new()
 		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		info.add_child(spacer)
@@ -739,12 +707,15 @@ func _build_editor_layer() -> void:
 		cols.add_child(actions)
 
 
-func _keypad_button(text: String, cb: Callable, bh: float) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, bh)
-	b.add_theme_font_size_override("font_size", maxi(16, int(round(bh * 0.42))))
+func _layout_editor() -> void:
+	var view := _viewport_size()
+	_editor_card.custom_minimum_size = Vector2(minf(view.x - 40, 640 if _wide_editor else 420),
+		minf(view.y - 44, 315 if _wide_editor else 520))
+
+
+func _keypad_button(text: String, cb: Callable, bh: int) -> Button:
+	var b := _make_button(text, bh)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(cb)
 	return b
 
@@ -774,7 +745,15 @@ func _open_editor(key: String) -> void:
 		_format_number(e, float(e.step)), _format_number(e, float(e.default))]
 	_editor_hint.text = (hint + "\n" + detail) if hint != "" else detail
 	_editor_error.text = ""
+	_editor_slider.visible = _has_slider(e)
+	_editor_slider.set_block_signals(true)
+	_editor_slider.min_value = float(e.min)
+	_editor_slider.max_value = float(e.max)
+	_editor_slider.step = float(e.step)
+	_editor_slider.set_block_signals(false)
 	_editor_update_display()
+	_editor_scroll.scroll_vertical = 0
+	_page_host.hide()
 	_editor_layer.visible = true
 	_editor_layer.move_to_front()
 
@@ -784,11 +763,14 @@ func _close_editor() -> void:
 	_editor_text = ""
 	if _editor_layer != null:
 		_editor_layer.visible = false
+		_page_host.show()
 
 
 func _editor_update_display() -> void:
 	if _editor_display != null:
 		_editor_display.text = _editor_text if _editor_text != "" else "0"
+		if _editor_text.is_valid_float():
+			_editor_slider.set_value_no_signal(_editor_text.to_float())
 
 
 func _editor_press(ch: String) -> void:

@@ -66,7 +66,7 @@ const REPAIR_THREAT_EVERY := 4
 const ARRIVAL_PURPOSES := [AgentC.FARM, AgentC.BUILD, AgentC.REPAIR,
 	AgentC.COLLECT, AgentC.TERRAIN, AgentC.RAID, AgentC.ASSAULT,
 	AgentC.ASSIST, AgentC.RECRUIT, AgentC.SHOP, AgentC.GEAR,
-	AgentC.REST, AgentC.PRAY, AgentC.CAROUSE]
+	AgentC.REST, AgentC.PRAY, AgentC.CAROUSE, AgentC.TREASURE]
 # Villagers shelter from a warband camped on the keep: apart from the crown's
 # last worker, no new peasants emerge while a hostile is this close to home.
 const PEASANT_SPAWN_THREAT_RADIUS := 6
@@ -4780,9 +4780,10 @@ func _assign_heroes() -> void:
 			continue
 		# A hero who was pulled off a venture (a fight, say) returns to it
 		# rather than rolling a brand-new goal the moment they are free.
+		var previous: String = a.goal
 		if _hero_resume(a):
 			continue
-		_hero_decide(a)
+		_hero_decide(a, previous if a.goal.is_empty() else "")
 
 func _hero_finish(h) -> void:
 	# The goal's work is done: mark it and give the hero a short idle beat
@@ -4859,37 +4860,47 @@ func _hero_resume(h) -> bool:
 	var from: Vector2i = h.tile()
 	h.goal_done = false
 	h.decision_left = 0
+	var resumed := false
 	match h.goal:
 		"bounty", "smite":
 			h.quest_den = h.goal_target
-			h.assign(den_assault_tile(h.goal_target, from, h), AgentC.ASSAULT)
+			resumed = h.assign(den_assault_tile(h.goal_target, from, h), AgentC.ASSAULT)
 		"explore", "explore_bounty":
-			h.assign(h.goal_target, AgentC.EXPLORE)
+			resumed = h.assign(h.goal_target, AgentC.EXPLORE)
 		"treasure":
-			h.assign(h.goal_target, AgentC.TREASURE)
+			resumed = h.assign(h.goal_target, AgentC.TREASURE)
 		"hunt":
-			h.assign(h.goal_target, AgentC.HUNT)
+			resumed = h.assign(h.goal_target, AgentC.HUNT)
 		"protect":
-			h.assign(h.goal_target, AgentC.PROTECT)
+			resumed = h.assign(h.goal_target, AgentC.PROTECT)
 		"pray":
-			h.assign(h.goal_target, AgentC.PRAY)
+			resumed = h.assign(h.goal_target, AgentC.PRAY)
 		"carouse":
-			h.assign(h.goal_target, AgentC.CAROUSE)
+			resumed = h.assign(h.goal_target, AgentC.CAROUSE)
 		"shop":
-			h.assign(h.goal_target, AgentC.SHOP)
+			resumed = h.assign(h.goal_target, AgentC.SHOP)
 		"gear":
-			h.assign(h.goal_target, AgentC.GEAR)
+			resumed = h.assign(h.goal_target, AgentC.GEAR)
 		"rest":
-			h.assign(h.goal_target, AgentC.REST)
+			resumed = h.assign(h.goal_target, AgentC.REST)
 		"assist":
-			h.assign(h.goal_target, AgentC.ASSIST)
+			resumed = h.assign(h.goal_target, AgentC.ASSIST)
 		"leave":
-			h.assign(h.goal_target, AgentC.LEAVE)
+			resumed = h.assign(h.goal_target, AgentC.LEAVE)
 		_:
 			return false
-	return true
+	if not resumed:
+		# An existing target can still be unreachable. Don't keep reserving
+		# the hero's decision on a route that could not be assigned.
+		_clear_hero_goal(h)
+	return resumed
 
-func _hero_decide(h) -> void:
+func _clear_hero_goal(h) -> void:
+	h.goal = ""
+	h.goal_target = Vector2i(-1, -1)
+	h.quest_den = Vector2i.ZERO
+
+func _hero_decide(h, failed_goal := "") -> void:
 	var origin: Vector2i = h.tile()
 	var from: Vector2i = origin
 	if world != null:
@@ -4902,7 +4913,19 @@ func _hero_decide(h) -> void:
 			if world.in_bounds(cand) and _open_ground(cand):
 				from = cand
 				break
-	var goal := _pick_hero_goal(h, hero_goal_scores(h))
+	var scores := hero_goal_scores(h)
+	scores.erase(failed_goal)
+	while not scores.is_empty():
+		var goal := _pick_hero_goal(h, scores)
+		if not scores.has(goal):
+			break
+		_start_hero_goal(h, goal, from)
+		if h.state == AgentC.TO_TARGET:
+			return
+		scores.erase(goal)
+	_clear_hero_goal(h)
+
+func _start_hero_goal(h, goal: String, from: Vector2i) -> void:
 	h.goal = goal
 	h.goal_done = false
 	h.decision_left = 0
@@ -4915,7 +4938,8 @@ func _hero_decide(h) -> void:
 		"shop":
 			h.assign(_nearest_complete("market", from), AgentC.SHOP)
 		"rest":
-			h.assign(hero_rest_spot(h), AgentC.REST)
+			if not h.assign(hero_rest_spot(h), AgentC.REST):
+				h.assign(keep_pos, AgentC.REST)
 		"smite":
 			var den := _nearest_known_den(from)
 			h.quest_den = den

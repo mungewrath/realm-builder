@@ -122,10 +122,43 @@ godot --headless --export-release "Web" builds/web/index.html
 python3 server/serve_https.py --compress-wasm
 ```
 
+## Checking the mobile layout locally
+
+For a quick native check, run `godot --resolution 390x844` or resize the Godot
+game window. `./run_tests.sh --quick` also checks phone-sized Control layouts and
+settings Apply/Cancel behavior headlessly.
+
+To check the actual web canvas on the development machine, export and serve it:
+
+```sh
+godot --headless --export-release "Web" builds/web/index.html
+python3 -m http.server 8123 --bind 127.0.0.1 --directory builds/web
+```
+
+Open `http://localhost:8123` (loopback counts as a secure context). Use Chrome
+DevTools **Device Toolbar**, or Safari **Develop → Enter Responsive Design Mode**
+on a Mac. Test at **320×568**, **390×844**, and **844×390** CSS pixels, plus a
+desktop window. Playwright is useful for repeatable screenshots at those sizes
+with touch and a high device-pixel ratio; the controls are painted into a
+canvas, so use gestures and screenshots rather than DOM button selectors.
+
+- In **Game Settings**, open **Game Start & World → Map scale**. Drag the
+  slider, rotate with the editor open, and check that **Apply** commits the
+  draft while **Cancel** discards it. Verify **World seed** can use the keypad.
+- In **Vision & Fog**, flip a switch, refresh, and confirm the setting was
+  saved. Scroll a long section to check that scrolling doesn't edit a value.
+- Start a realm, choose a building from **Build**, then preview and confirm it
+  on the map. Check pan/pinch, the minimap, and scrolling the event log and guide.
+- On an iPhone, use the LAN HTTPS server below (or use Xcode's iOS Simulator on
+  a Mac). Verify portrait and landscape with Safari's toolbars visible, and test
+  pasting into **Share, Export & Reset**. Safari Web Inspector on Mac can inspect
+  the connected iPhone tab. Desktop emulation doesn't reproduce iOS browser
+  chrome, touch handling, or the software keyboard exactly.
+
 ## Hosting (HTTPS on the LAN)
 
-Godot web builds require a **secure context**, so the build must be served
-over HTTPS (even locally). `server/serve_https.py` handles this with a
+Godot web builds require a **secure context**, so use HTTPS when loading the
+build from another device. `server/serve_https.py` handles this with a
 self-signed certificate.
 
 After exporting, `--compress-wasm` creates `index.wasm.gz`. The HTTPS server

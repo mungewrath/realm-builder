@@ -420,7 +420,10 @@ func _begin_pinch() -> void:
 	_pinch_world = to_local(_pinch_anchor)
 
 func _handle_drag(event: InputEventScreenDrag) -> void:
-	var old: Vector2 = _touches.get(event.index, event.position)
+	# A drag that began in a UI panel should never pan the map.
+	if not _touches.has(event.index):
+		return
+	var old: Vector2 = _touches[event.index]
 	_touches[event.index] = event.position
 	if _touches.size() >= 2:
 		var d := _pinch_distance()
@@ -443,6 +446,15 @@ func _tap(screen_pos: Vector2) -> void:
 func _pan(screen_delta: Vector2) -> void:
 	position += screen_delta
 	_clamp_position()
+
+func reframe_after_resize(size_delta: Vector2) -> void:
+	# Keep the same world point near the center when the phone rotates.
+	_pan(size_delta / 2.0)
+	_touches.clear()
+	_tap_valid = false
+	_mouse_down = false
+	_pinch_start_dist = 0.0
+	queue_redraw()
 
 func _clamp_position() -> void:
 	if world == null:

@@ -7,8 +7,8 @@ const ManualButtonC = preload("res://scripts/manual_button.gd")
 const SettingsC = preload("res://scripts/game_settings.gd")
 const SettingsScreenC = preload("res://scripts/settings_screen.gd")
 const GameSaveC = preload("res://scripts/game_save.gd")
+const Responsive = preload("res://scripts/responsive_ui.gd")
 
-const SIDE_PANEL_MIN_WIDTH := 900.0
 const AUTOSAVE_INTERVAL := 60.0
 
 var sim = load("res://scripts/kingdom.gd").new()
@@ -21,6 +21,7 @@ var selected_tile := Vector2i(-1, -1)
 var selected_unit = null # when set, the inspect panel follows this agent
 var inspect_panel: PanelContainer
 var inspect_title: Label
+var inspect_close: Button
 var inspect_blurb: Label
 var inspect_status: Label
 var inspect_units: Label
@@ -55,6 +56,7 @@ var minimap: Control
 var log_button: Button
 var log_panel: PanelContainer
 var log_text: RichTextLabel
+var log_scroll: ScrollContainer
 var log_last_id := 0
 
 # Player manual card: the book button sits beside the minimap and opens a
@@ -62,6 +64,7 @@ var log_last_id := 0
 var manual_button: Button
 var manual_panel: PanelContainer
 var manual_text: RichTextLabel
+var manual_scroll: ScrollContainer
 
 # Game settings: loaded layer-by-layer (code < shipped file < saved user
 # values) and shown before the realm starts; reopened in-game via Tune.
@@ -78,6 +81,30 @@ var menu_status: Label
 var menu_new_button: Button
 var menu_load_button: Button
 var menu_settings_button: Button
+var menu_card: PanelContainer
+var compact_hud: PanelContainer
+var compact_stats: Label
+var compact_event: Label
+var gear_button: Button
+var gear_menu: PanelContainer
+var gear_load_button: Button
+var gear_status: Label
+var minimap_button: Button
+var mobile_minimap_shown := true
+var mobile_dock: PanelContainer
+var dock_row: HBoxContainer
+var build_sheet: PanelContainer
+var build_scroll: ScrollContainer
+var mobile_build_button: Button
+var mobile_log_button: Button
+var compact_layout := false
+const DOCK_HEIGHT := Responsive.MOBILE_TARGET + 10.0
+const MOBILE_RIBBON_TARGET := 34
+const MOBILE_RIBBON_HEIGHT := MOBILE_RIBBON_TARGET + 12.0
+var last_view_size := Vector2.ZERO
+
+@onready var hud: Control = $UI/Root
+@onready var build_bar: HFlowContainer = $UI/Root/BuildBar
 
 @onready var map_view := %MapView
 @onready var res_label: Label = %ResLabel
@@ -102,6 +129,11 @@ var menu_settings_button: Button
 @onready var dev_button: Button = %DevButton
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		_sync_web_scale()
+		get_window().size_changed.connect(_sync_web_scale, CONNECT_DEFERRED)
+		get_window().dpi_changed.connect(_sync_web_scale, CONNECT_DEFERRED)
+	hud.theme = Responsive.button_theme()
 	# Settings first: the tuning screen is shown before the world exists, so
 	# pre-game values (world shape, starting purse) apply cleanly at Start.
 	settings = SettingsC.new()
@@ -132,14 +164,12 @@ func _ready() -> void:
 	_build_placement_panel()
 	_build_speed_panel()
 	_build_tune_button()
+	_build_mobile_hud()
 	_build_settings_screen()
 	_build_main_menu()
 	hero_roster_button.pressed.connect(_toggle_hero_roster)
-	get_viewport().size_changed.connect(_layout_inspect_panel)
-	get_viewport().size_changed.connect(_layout_event_log)
-	get_viewport().size_changed.connect(_layout_hero_roster)
-	get_viewport().size_changed.connect(_layout_manual_panel)
-	get_viewport().size_changed.connect(_layout_placement_panel)
+	get_viewport().size_changed.connect(_layout_interface, CONNECT_DEFERRED)
+	_layout_interface()
 	tick_timer = Timer.new()
 	tick_timer.wait_time = 1.0 / sim_speed
 	tick_timer.timeout.connect(_on_tick)
@@ -160,6 +190,242 @@ func _ready() -> void:
 		call_deferred("_start_game")
 	_refresh()
 
+func _sync_web_scale() -> void:
+	Responsive.sync_web_scale(get_window())
+
+func _build_mobile_hud() -> void:
+	compact_hud = PanelContainer.new()
+	compact_hud.name = "MobileStatus"
+	compact_hud.add_theme_stylebox_override("panel", Responsive.surface(Color(0.08, 0.12, 0.15, 0.3), 6))
+	compact_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(compact_hud)
+	compact_hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	var ribbon := HBoxContainer.new()
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	compact_hud.add_child(ribbon)
+	var status := VBoxContainer.new()
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.add_theme_constant_override("separation", 2)
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ribbon.add_child(status)
+	compact_stats = Label.new()
+	compact_event = Label.new()
+	for label in [compact_stats, compact_event]:
+		label.add_theme_font_size_override("font_size", 24)
+		label.add_theme_color_override("font_outline_color", Color("10161d"))
+		label.add_theme_constant_override("outline_size", 4)
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		status.add_child(label)
+	compact_event.modulate = Color("c3ced7")
+
+	minimap_button = _ribbon_button(preload("res://scripts/minimap_icon.svg"), "Toggle minimap", _toggle_minimap)
+	minimap_button.name = "MinimapButton"
+	minimap_button.set_pressed_no_signal(mobile_minimap_shown)
+	ribbon.add_child(minimap_button)
+	gear_button = _ribbon_button(preload("res://scripts/gear.svg"), "Realm tools", _toggle_gear_menu)
+	gear_button.name = "GearButton"
+	ribbon.add_child(gear_button)
+	gear_menu = PanelContainer.new()
+	gear_menu.name = "GearMenu"
+	gear_menu.add_theme_stylebox_override("panel", Responsive.surface(Color("151e25"), 6))
+	gear_menu.hide()
+	hud.add_child(gear_menu)
+	var tools := VBoxContainer.new()
+	gear_menu.add_child(tools)
+	tools.add_child(_hud_button("Tune", _open_settings))
+	tools.add_child(_hud_button("Dev", _on_dev_pressed))
+	tools.add_child(_hud_button("Save", _save_from_gear))
+	gear_load_button = _hud_button("Load", _load_from_gear)
+	tools.add_child(gear_load_button)
+	gear_status = Label.new()
+	gear_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gear_status.add_theme_font_size_override("font_size", 16)
+	gear_status.hide()
+	tools.add_child(gear_status)
+	gear_menu.visibility_changed.connect(_sync_gear_button)
+	speed_panel.visibility_changed.connect(_sync_gear_button)
+
+	mobile_dock = PanelContainer.new()
+	mobile_dock.name = "MobileDock"
+	mobile_dock.add_theme_stylebox_override("panel", Responsive.surface(Color("151e25"), 5))
+	hud.add_child(mobile_dock)
+	dock_row = HBoxContainer.new()
+	dock_row.add_theme_constant_override("separation", 4)
+	mobile_dock.add_child(dock_row)
+	mobile_build_button = _hud_button("Build", _toggle_build_sheet)
+	mobile_build_button.toggle_mode = true
+	mobile_log_button = _hud_button("Log", _toggle_event_log)
+	mobile_log_button.toggle_mode = true
+	for button in [mobile_build_button, _hud_button("Heroes", _toggle_hero_roster),
+			mobile_log_button, _hud_button("Guide", _toggle_manual)]:
+		dock_row.add_child(button)
+
+	build_sheet = PanelContainer.new()
+	build_sheet.name = "BuildSheet"
+	build_sheet.add_theme_stylebox_override("panel", Responsive.surface(Color("151e25")))
+	build_sheet.hide()
+	hud.add_child(build_sheet)
+	var body := VBoxContainer.new()
+	build_sheet.add_child(body)
+	var top := HBoxContainer.new()
+	var title := Label.new()
+	title.text = "Choose a building"
+	title.add_theme_font_size_override("font_size", 20)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	var close := Button.new()
+	close.text = "Close"
+	close.custom_minimum_size.y = Responsive.TARGET
+	close.pressed.connect(build_sheet.hide)
+	top.add_child(close)
+	body.add_child(top)
+	build_scroll = Responsive.scroll_body()
+	body.add_child(build_scroll)
+	for panel in [inspect_panel, log_panel, hero_roster_panel, manual_panel, placement_panel, speed_panel]:
+		hud.move_child(panel, -1)
+
+func _hud_button(text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(48, Responsive.TARGET)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 16)
+	button.pressed.connect(callback)
+	return button
+
+func _ribbon_button(icon: Texture2D, label: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.icon = icon
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width", 17)
+	button.custom_minimum_size = Vector2.ONE * (MOBILE_RIBBON_TARGET / Responsive.MOBILE_DENSITY)
+	button.accessibility_name = label
+	button.tooltip_text = label
+	button.toggle_mode = true
+	button.pressed.connect(callback)
+	return button
+
+func _toggle_build_sheet() -> void:
+	mobile_build_button.set_pressed_no_signal(not build_mode.is_empty())
+	if build_sheet.visible:
+		build_sheet.hide()
+		return
+	_close_mobile_overlays()
+	build_sheet.show()
+
+func _toggle_gear_menu() -> void:
+	var opening := not gear_menu.visible and not speed_panel.visible
+	_close_mobile_overlays()
+	if opening:
+		gear_status.hide()
+		gear_load_button.disabled = not save_manager.has_save()
+		gear_menu.reset_size()
+		gear_menu.size.x = 102
+		gear_menu.show()
+
+func _save_from_gear() -> void:
+	gear_status.text = "Realm saved." if _save_now() else "Could not save the realm."
+	gear_load_button.disabled = not save_manager.has_save()
+	gear_status.show()
+
+func _load_from_gear() -> void:
+	gear_status.text = "Realm loaded." if _load_game() else "Could not load the realm."
+	gear_status.show()
+
+func _toggle_minimap() -> void:
+	mobile_minimap_shown = not mobile_minimap_shown
+	minimap_button.set_pressed_no_signal(mobile_minimap_shown)
+	if minimap != null:
+		minimap.visible = mobile_minimap_shown
+
+func _sync_gear_button() -> void:
+	gear_button.set_pressed_no_signal(gear_menu.visible or speed_panel.visible)
+
+func _close_mobile_overlays() -> void:
+	if not compact_layout:
+		return
+	build_sheet.hide()
+	_close_inspect()
+	_close_manual()
+	_close_hero_roster()
+	_close_event_log()
+	gear_menu.hide()
+	speed_panel.hide()
+
+func _layout_interface() -> void:
+	var view := get_viewport_rect().size
+	if game_started and last_view_size != Vector2.ZERO and last_view_size != view:
+		map_view.reframe_after_resize(view - last_view_size)
+	last_view_size = view
+	var was_compact := compact_layout
+	compact_layout = Responsive.compact(view)
+	if was_compact != compact_layout:
+		_apply_interface_density()
+	for control in [$UI/Root/Header, dev_button, tune_button, manual_button]:
+		control.visible = not compact_layout
+	_sync_log_buttons()
+	compact_hud.visible = compact_layout
+	mobile_dock.visible = compact_layout
+	mobile_dock.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	mobile_dock.offset_top = -DOCK_HEIGHT
+	if compact_layout:
+		if not was_compact:
+			speed_panel.hide()
+		_place_rect(gear_menu, Rect2(view.x - 108, MOBILE_RIBBON_HEIGHT + 4, 102, 0))
+		if build_bar.get_parent() != build_scroll:
+			build_bar.reparent(build_scroll, false)
+		build_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		build_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		build_bar.alignment = FlowContainer.ALIGNMENT_BEGIN
+		var width := minf(545, view.x - 16)
+		var height := clampf(view.y - DOCK_HEIGHT - MOBILE_RIBBON_HEIGHT - 12, 60, 394)
+		_place_rect(build_sheet, Rect2((view.x - width) / 2,
+			view.y - DOCK_HEIGHT - height - 6, width, height))
+	else:
+		gear_menu.hide()
+		build_sheet.hide()
+		if build_bar.get_parent() != hud:
+			build_bar.reparent(hud, false)
+			hud.move_child(build_bar, 1)
+		build_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		build_bar.offset_left = 12
+		build_bar.offset_top = -200
+		build_bar.offset_right = -344
+		build_bar.offset_bottom = -12
+		build_bar.alignment = FlowContainer.ALIGNMENT_CENTER
+	event_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	log_button.offset_top = -258
+	log_button.offset_bottom = -202
+	if minimap != null:
+		_layout_minimap()
+	_layout_inspect_panel()
+	_layout_event_log()
+	_layout_hero_roster()
+	_layout_manual_panel()
+	_layout_placement_panel()
+	_layout_speed_panel()
+	if menu_card != null:
+		menu_card.custom_minimum_size.x = minf(480, view.x - 24)
+
+func _apply_interface_density() -> void:
+	var density := Responsive.MOBILE_DENSITY if compact_layout else 1.0
+	hud.theme = Responsive.button_theme(density)
+	main_menu.theme = hud.theme
+	Responsive.scale_controls(hud, density)
+	Responsive.scale_controls(main_menu, density)
+	manual_text.text = ManualC.to_bbcode(ManualC.load_markdown(), density)
+
+func _place_rect(control: Control, rect: Rect2) -> void:
+	control.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	control.position = rect.position
+	control.size = rect.size
+
+func _center_card(control: Control, width: float, height: float) -> void:
+	var view := get_viewport_rect().size
+	var dimensions := Vector2(minf(width, view.x - 16), minf(height, view.y - 16))
+	_place_rect(control, Rect2((view - dimensions) / 2.0, dimensions))
+
 func _start_game() -> void:
 	if game_started:
 		settings_screen.visible = false
@@ -170,9 +436,7 @@ func _start_game() -> void:
 	game_world.generate(int(settings.get_value("world_seed", 20261114)))
 	sim.attach_world(game_world)
 	map_view.visible = true
-	map_view.setup(game_world, sim)
-	map_view.set_tick_length(1.0 / sim_speed)
-	map_view.center_on(sim.keep_pos)
+	_setup_map_view()
 	_build_minimap()
 	fog_check.set_pressed_no_signal(sim.fog_enabled)
 	get_node("UI/Root").visible = true
@@ -219,9 +483,7 @@ func _load_game() -> bool:
 	game_started = true
 	main_menu.visible = false
 	map_view.visible = true
-	map_view.setup(game_world, sim)
-	map_view.set_tick_length(1.0 / sim_speed)
-	map_view.center_on(sim.keep_pos)
+	_setup_map_view()
 	if minimap != null:
 		get_node("UI/Root").remove_child(minimap)
 		minimap.queue_free()
@@ -238,6 +500,13 @@ func _load_game() -> bool:
 	_refresh()
 	_refresh_inspect()
 	return true
+
+func _setup_map_view() -> void:
+	map_view.setup(game_world, sim)
+	map_view.set_tick_length(1.0 / sim_speed)
+	if compact_layout:
+		map_view.scale = Vector2.ONE * 1.35
+	map_view.center_on(sim.keep_pos)
 
 func _build_tune_button() -> void:
 	tune_button = Button.new()
@@ -262,10 +531,6 @@ func _build_settings_screen() -> void:
 	settings_screen.anchor_right = 1.0
 	settings_screen.anchor_top = 0.0
 	settings_screen.anchor_bottom = 1.0
-	settings_screen.offset_left = 10.0
-	settings_screen.offset_right = -10.0
-	settings_screen.offset_top = 10.0
-	settings_screen.offset_bottom = -10.0
 	settings_screen.setup(settings, false)
 	settings_screen.visible = false
 	settings_screen.start_requested.connect(_on_settings_start)
@@ -278,6 +543,7 @@ func _build_settings_screen() -> void:
 func _build_main_menu() -> void:
 	main_menu = PanelContainer.new()
 	main_menu.name = "MainMenu"
+	main_menu.theme = hud.theme
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.06, 0.07, 0.1, 1.0)
 	main_menu.add_theme_stylebox_override("panel", bg)
@@ -288,20 +554,22 @@ func _build_main_menu() -> void:
 	main_menu.anchor_bottom = 1.0
 	var center := CenterContainer.new()
 	var card := PanelContainer.new()
+	menu_card = card
 	var card_style := StyleBoxFlat.new()
 	card_style.bg_color = Color(0.09, 0.1, 0.14, 0.98)
 	card_style.set_corner_radius_all(10)
-	card_style.content_margin_left = 36.0
-	card_style.content_margin_right = 36.0
-	card_style.content_margin_top = 28.0
-	card_style.content_margin_bottom = 28.0
+	card_style.content_margin_left = 18.0
+	card_style.content_margin_right = 18.0
+	card_style.content_margin_top = 16.0
+	card_style.content_margin_bottom = 16.0
 	card.add_theme_stylebox_override("panel", card_style)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 10)
 	var title := Label.new()
 	title.text = "Realm Builder"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 44)
+	title.add_theme_font_size_override("font_size", 32)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(title)
 	var subtitle := Label.new()
 	subtitle.text = "Raise a kingdom. Guide it indirectly. Survive the wilds."
@@ -331,14 +599,17 @@ func _build_main_menu() -> void:
 	vb.add_child(menu_status)
 	card.add_child(vb)
 	center.add_child(card)
-	main_menu.add_child(center)
-	card.custom_minimum_size.x = 360.0
+	var scroll := Responsive.scroll_body()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
+	main_menu.add_child(scroll)
 
 func _menu_button(text: String) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(320, 58)
-	b.add_theme_font_size_override("font_size", 24)
+	b.custom_minimum_size.y = 52
+	b.add_theme_font_size_override("font_size", 20)
 	return b
 
 func _show_main_menu() -> void:
@@ -372,6 +643,7 @@ func _on_menu_settings_pressed() -> void:
 func _open_settings() -> void:
 	if settings_screen == null:
 		return
+	_close_mobile_overlays()
 	settings_screen.set_in_game(game_started)
 	settings_screen.refresh_values()
 	settings_screen.visible = true
@@ -452,6 +724,8 @@ func _on_sewers_pressed() -> void:
 	_toggle_build("sewers")
 
 func _toggle_build(kind: String) -> void:
+	if compact_layout:
+		build_sheet.hide()
 	build_mode = "" if build_mode == kind else kind
 	_clear_placement()
 	_close_manual()
@@ -496,8 +770,7 @@ func _clear_placement() -> void:
 		map_view.set_placement("", Vector2i(-1, -1), false)
 	if placement_panel != null:
 		placement_panel.visible = false
-	if log_button != null:
-		log_button.visible = true
+	_sync_log_buttons()
 
 func _refresh_placement() -> void:
 	if build_mode == "" or placement_tile.x < 0:
@@ -513,7 +786,7 @@ func _refresh_placement() -> void:
 		if valid else reason
 	placement_confirm.disabled = not valid
 	placement_panel.visible = true
-	log_button.visible = false
+	_sync_log_buttons()
 
 func _on_tick() -> void:
 	map_view.begin_tick()
@@ -529,6 +802,10 @@ func _refresh() -> void:
 	pop_label.text = "People %d / %d  |  Houses %d" % [sim.pop, sim.pop_cap, sim.houses]
 	hero_label.text = "Heroes %d / %d" % [sim.hero_count(), sim.hero_cap()]
 	event_label.text = sim.last_event if sim.last_event != "" else "Drag to explore, pinch to zoom"
+	compact_stats.text = "Gold %d · Fed %d/%d · Heroes %d/%d" % [sim.gold,
+		mini(sim.fed_capacity(), sim.pop), sim.pop, sim.hero_count(), sim.hero_cap()]
+	compact_event.text = event_label.text if build_mode.is_empty() else "Building: %s — tap a tile" % build_mode.replace("_", " ")
+	mobile_build_button.set_pressed_no_signal(not build_mode.is_empty())
 	_refresh_event_log()
 	_refresh_hero_roster()
 	_refresh_lair_counts()
@@ -577,14 +854,16 @@ func _build_inspect_panel() -> void:
 	top.add_theme_constant_override("separation", 12)
 	inspect_title = Label.new()
 	inspect_title.add_theme_font_size_override("font_size", 26)
+	inspect_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inspect_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inspect_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var close := Button.new()
-	close.text = "X"
-	close.add_theme_font_size_override("font_size", 22)
-	close.pressed.connect(_close_inspect)
+	inspect_close = Button.new()
+	inspect_close.text = "X"
+	inspect_close.accessibility_name = "Close inspector"
+	inspect_close.custom_minimum_size = Vector2(48, 48)
+	inspect_close.pressed.connect(_close_inspect)
 	top.add_child(inspect_title)
-	top.add_child(close)
+	top.add_child(inspect_close)
 	inspect_health_row = VBoxContainer.new()
 	inspect_health_row.add_theme_constant_override("separation", 2)
 	inspect_health_label = Label.new()
@@ -627,21 +906,31 @@ func _build_inspect_panel() -> void:
 	inspect_status = _make_body_label()
 	inspect_units = _make_body_label()
 	inspect_action = Button.new()
+	inspect_action.custom_minimum_size.y = 48
+	inspect_action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inspect_action.add_theme_font_size_override("font_size", 20)
 	inspect_action.visible = false
 	inspect_action.pressed.connect(_on_inspect_action)
 	inspect_action2 = Button.new()
+	inspect_action2.custom_minimum_size.y = 48
+	inspect_action2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inspect_action2.add_theme_font_size_override("font_size", 20)
 	inspect_action2.visible = false
 	inspect_action2.pressed.connect(_on_inspect_action2)
+	var body := vb
+	vb = VBoxContainer.new()
 	vb.add_child(top)
-	vb.add_child(inspect_health_row)
-	vb.add_child(inspect_xp_row)
-	vb.add_child(inspect_blurb)
-	vb.add_child(inspect_status)
-	vb.add_child(inspect_action)
-	vb.add_child(inspect_action2)
-	vb.add_child(inspect_units)
+	var scroll := Responsive.scroll_body()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(body)
+	vb.add_child(scroll)
+	body.add_child(inspect_health_row)
+	body.add_child(inspect_xp_row)
+	body.add_child(inspect_blurb)
+	body.add_child(inspect_status)
+	body.add_child(inspect_action)
+	body.add_child(inspect_action2)
+	body.add_child(inspect_units)
 	inspect_panel.add_child(vb)
 	get_node("UI/Root").add_child(inspect_panel)
 	_layout_inspect_panel()
@@ -694,25 +983,38 @@ func _layout_inspect_panel() -> void:
 	if inspect_panel == null:
 		return
 	var vp := get_viewport_rect().size
-	if vp.x >= SIDE_PANEL_MIN_WIDTH:
+	var background := Color("151e25")
+	background.a = 0.5 if compact_layout else 1.0
+	inspect_panel.add_theme_stylebox_override("panel", Responsive.surface(background, 6 if compact_layout else 10))
+	inspect_title.add_theme_font_size_override("font_size", 14 if compact_layout else 26)
+	inspect_title.max_lines_visible = 2 if compact_layout else -1
+	inspect_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact_layout else TextServer.OVERRUN_NO_TRIMMING
+	for label in [inspect_blurb, inspect_status, inspect_units, inspect_health_label, inspect_xp_label]:
+		label.add_theme_font_size_override("font_size", 12 if compact_layout else 20)
+	for label in [inspect_title, inspect_blurb, inspect_status, inspect_units, inspect_health_label, inspect_xp_label]:
+		if compact_layout:
+			label.add_theme_color_override("font_outline_color", Color("10161d"))
+			label.add_theme_constant_override("outline_size", 3)
+		else:
+			label.remove_theme_color_override("font_outline_color")
+			label.remove_theme_constant_override("outline_size")
+	for action in [inspect_action, inspect_action2, inspect_close]:
+		action.add_theme_font_size_override("font_size", 12 if compact_layout else 20)
+	for bar in [inspect_health_bar, inspect_xp_bar]:
+		bar.custom_minimum_size.y = 8 if compact_layout else 16
+	if not compact_layout:
 		inspect_panel.anchor_left = 1.0
 		inspect_panel.anchor_right = 1.0
 		inspect_panel.anchor_top = 0.0
 		inspect_panel.anchor_bottom = 1.0
 		inspect_panel.offset_left = -340.0
 		inspect_panel.offset_right = -16.0
-		inspect_panel.offset_top = 16.0
-		inspect_panel.offset_bottom = -16.0
+		inspect_panel.offset_top = 72.0
+		inspect_panel.offset_bottom = -210.0
 	else:
-		inspect_panel.anchor_left = 0.0
-		inspect_panel.anchor_right = 1.0
-		inspect_panel.anchor_top = 1.0
-		inspect_panel.anchor_bottom = 1.0
-		var h := minf(240.0, vp.y / 3.0)
-		inspect_panel.offset_left = 12.0
-		inspect_panel.offset_right = -12.0
-		inspect_panel.offset_top = -h - 270.0
-		inspect_panel.offset_bottom = -270.0
+		var width := minf(218.0, vp.x * 0.62)
+		var height := clampf((vp.y - DOCK_HEIGHT) * 0.55, 108.0, 155.0)
+		_place_rect(inspect_panel, Rect2(vp.x - width - 8, vp.y - DOCK_HEIGHT - height - 6, width, height))
 
 func _agents_here(p: Vector2i) -> Array:
 	# Goblins and wild creatures in ground no one has charted stay hidden
@@ -1003,7 +1305,9 @@ func _close_inspect() -> void:
 func _build_placement_panel() -> void:
 	placement_panel = PanelContainer.new()
 	placement_panel.name = "PlacementPanel"
+	placement_panel.add_theme_stylebox_override("panel", Responsive.surface(Color("151e25")))
 	placement_panel.visible = false
+	var body := VBoxContainer.new()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	placement_label = Label.new()
@@ -1021,10 +1325,12 @@ func _build_placement_panel() -> void:
 	cancel.custom_minimum_size = Vector2(52, 52)
 	cancel.add_theme_font_size_override("font_size", 22)
 	cancel.pressed.connect(_cancel_placement)
-	row.add_child(placement_label)
+	body.add_child(placement_label)
+	placement_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(placement_confirm)
 	row.add_child(cancel)
-	placement_panel.add_child(row)
+	body.add_child(row)
+	placement_panel.add_child(body)
 	get_node("UI/Root").add_child(placement_panel)
 	_layout_placement_panel()
 
@@ -1039,8 +1345,10 @@ func _layout_placement_panel() -> void:
 	placement_panel.anchor_bottom = 1.0
 	placement_panel.offset_left = -w / 2.0
 	placement_panel.offset_right = w / 2.0
-	placement_panel.offset_top = -336.0
-	placement_panel.offset_bottom = -270.0
+	placement_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var bottom := -(DOCK_HEIGHT + 6) if compact_layout else -205.0
+	placement_panel.offset_top = bottom - placement_panel.get_combined_minimum_size().y
+	placement_panel.offset_bottom = bottom
 
 # --- Event log (bottom-left) ---------------------------------------------
 
@@ -1066,6 +1374,7 @@ func _build_event_log() -> void:
 
 	log_panel = PanelContainer.new()
 	log_panel.name = "LogPanel"
+	log_panel.add_theme_stylebox_override("panel", Responsive.surface(Color("151e25")))
 	log_panel.visible = false
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -1078,19 +1387,22 @@ func _build_event_log() -> void:
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var close := Button.new()
 	close.text = "X"
+	close.custom_minimum_size = Vector2(48, 48)
 	close.add_theme_font_size_override("font_size", 22)
 	close.pressed.connect(_close_event_log)
 	top.add_child(title)
 	top.add_child(close)
 	log_text = RichTextLabel.new()
 	log_text.bbcode_enabled = true
-	log_text.scroll_active = true
-	log_text.scroll_following = true
-	log_text.selection_enabled = true
+	log_text.scroll_active = false
+	log_text.fit_content = true
+	log_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_text.add_theme_font_size_override("normal_font_size", 18)
-	log_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	log_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_scroll = Responsive.scroll_body()
+	log_scroll.add_child(log_text)
 	vb.add_child(top)
-	vb.add_child(log_text)
+	vb.add_child(log_scroll)
 	log_panel.add_child(vb)
 	get_node("UI/Root").add_child(log_panel)
 	_layout_event_log()
@@ -1099,39 +1411,48 @@ func _layout_event_log() -> void:
 	if log_panel == null:
 		return
 	var vp := get_viewport_rect().size
+	if compact_layout:
+		_center_card(log_panel, 530, 370)
+		return
 	var w := minf(460.0, vp.x - 32.0)
-	var h := minf(340.0, maxf(140.0, vp.y - 348.0))
+	var h := minf(340.0, vp.y - 280.0)
 	log_panel.anchor_left = 0.0
 	log_panel.anchor_right = 0.0
 	log_panel.anchor_top = 1.0
 	log_panel.anchor_bottom = 1.0
 	log_panel.offset_left = 16.0
 	log_panel.offset_right = 16.0 + w
-	log_panel.offset_bottom = -336.0
-	log_panel.offset_top = -336.0 - h
-	log_text.custom_minimum_size = Vector2(0, h - 64.0)
+	log_panel.offset_bottom = -264.0
+	log_panel.offset_top = -264.0 - h
 
 func _toggle_event_log() -> void:
 	if log_panel.visible:
 		_close_event_log()
 		return
+	_close_mobile_overlays()
 	_close_manual()
 	_close_hero_roster()
 	log_panel.visible = true
-	log_button.set_pressed_no_signal(true)
+	_sync_log_buttons()
 	_rebuild_event_log()
 
 func _close_event_log() -> void:
 	if log_panel == null:
 		return
 	log_panel.visible = false
-	log_button.set_pressed_no_signal(false)
+	_sync_log_buttons()
+
+func _sync_log_buttons() -> void:
+	log_button.visible = not compact_layout and placement_tile.x < 0
+	log_button.set_pressed_no_signal(log_panel.visible)
+	mobile_log_button.set_pressed_no_signal(log_panel.visible)
 
 func _rebuild_event_log() -> void:
 	# Open fresh from the sim's scrollback (old entries may already have
 	# rotated out of the ring while the panel was shut).
 	log_text.clear()
 	log_last_id = 0
+	log_scroll.scroll_vertical = 0
 	if sim.event_log.is_empty():
 		log_text.append_text("[color=#8f8f8f]Nothing has happened yet.[/color]")
 	else:
@@ -1140,6 +1461,9 @@ func _rebuild_event_log() -> void:
 func _refresh_event_log() -> void:
 	if log_panel == null or not log_panel.visible:
 		return
+	var bar := log_scroll.get_v_scroll_bar()
+	var follow := log_last_id == 0 or bar.value + bar.page >= bar.max_value - 8
+	var appended := false
 	# First real entry after an empty open replaces the placeholder line.
 	if log_last_id == 0 and not sim.event_log.is_empty():
 		log_text.clear()
@@ -1150,12 +1474,20 @@ func _refresh_event_log() -> void:
 			continue
 		log_text.append_text("[color=#8f8f8f]%d[/color]  %s\n" % [int(e.tick), e.text])
 		log_last_id = int(e.id)
+		appended = true
+	if appended and follow:
+		_scroll_log_to_end.call_deferred()
+
+func _scroll_log_to_end() -> void:
+	await get_tree().process_frame
+	log_scroll.scroll_vertical = int(log_scroll.get_v_scroll_bar().max_value)
 
 # --- Hero roster -----------------------------------------------------------
 
 func _build_hero_roster() -> void:
 	hero_roster_panel = PanelContainer.new()
 	hero_roster_panel.name = "HeroRosterPanel"
+	hero_roster_panel.add_theme_stylebox_override("panel", Responsive.surface(Color("151e25")))
 	hero_roster_panel.visible = false
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -1168,12 +1500,12 @@ func _build_hero_roster() -> void:
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var close := Button.new()
 	close.text = "X"
+	close.custom_minimum_size = Vector2(48, 48)
 	close.add_theme_font_size_override("font_size", 22)
 	close.pressed.connect(_close_hero_roster)
 	top.add_child(title)
 	top.add_child(close)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var scroll := Responsive.scroll_body()
 	hero_roster_list = VBoxContainer.new()
 	hero_roster_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hero_roster_list.add_theme_constant_override("separation", 6)
@@ -1203,6 +1535,7 @@ func _toggle_hero_roster() -> void:
 	if hero_roster_panel.visible:
 		_close_hero_roster()
 		return
+	_close_mobile_overlays()
 	_close_manual()
 	_close_inspect()
 	_close_event_log()
@@ -1244,13 +1577,15 @@ func _rebuild_hero_roster(roster: Array, history: Array) -> void:
 	if roster.is_empty():
 		var empty := Label.new()
 		empty.text = "No heroes serve the realm yet."
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.add_theme_font_size_override("font_size", 20)
 		empty.add_theme_color_override("font_color", Color(0.56, 0.56, 0.56))
 		hero_roster_list.add_child(empty)
 	for a in roster:
 		var row := Button.new()
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.custom_minimum_size = Vector2(0, 46)
+		row.custom_minimum_size.y = 48
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_theme_font_size_override("font_size", 20)
 		row.text = _hero_roster_line(a)
 		row.pressed.connect(_on_roster_hero_pressed.bind(a))
@@ -1268,6 +1603,8 @@ func _rebuild_hero_roster(roster: Array, history: Array) -> void:
 			line.add_theme_color_override("font_color", Color(0.62, 0.62, 0.62))
 			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			hero_roster_list.add_child(line)
+	if compact_layout:
+		Responsive.scale_controls(hero_roster_list, Responsive.MOBILE_DENSITY)
 
 func _hero_roster_line(a) -> String:
 	return "%s — %s" % [Descriptions.unit_title(a), Descriptions.agent_activity(a)]
@@ -1302,6 +1639,7 @@ func _build_manual() -> void:
 
 	manual_panel = PanelContainer.new()
 	manual_panel.name = "ManualPanel"
+	manual_panel.add_theme_stylebox_override("panel", Responsive.surface(Color("151e25")))
 	manual_panel.visible = false
 	manual_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var vb := VBoxContainer.new()
@@ -1315,24 +1653,25 @@ func _build_manual() -> void:
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var close := Button.new()
 	close.text = "X"
+	close.custom_minimum_size = Vector2(48, 48)
 	close.add_theme_font_size_override("font_size", 22)
 	close.pressed.connect(_close_manual)
 	top.add_child(title)
 	top.add_child(close)
 	manual_text = RichTextLabel.new()
 	manual_text.bbcode_enabled = true
-	manual_text.scroll_active = true
-	manual_text.scroll_following = false
-	manual_text.selection_enabled = true
-	manual_text.add_theme_font_size_override("normal_font_size", 24)
-	manual_text.add_theme_font_size_override("bold_font_size", 24)
-	manual_text.add_theme_font_size_override("italics_font_size", 24)
-	manual_text.add_theme_font_size_override("bold_italics_font_size", 24)
+	manual_text.scroll_active = false
+	manual_text.fit_content = true
+	manual_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for font_size in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size"]:
+		manual_text.add_theme_font_size_override(font_size, 18)
 	manual_text.add_theme_constant_override("line_separation", 5)
-	manual_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	manual_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	manual_scroll = Responsive.scroll_body()
+	manual_scroll.add_child(manual_text)
 	manual_text.text = ManualC.to_bbcode(ManualC.load_markdown())
 	vb.add_child(top)
-	vb.add_child(manual_text)
+	vb.add_child(manual_scroll)
 	manual_panel.add_child(vb)
 	get_node("UI/Root").add_child(manual_panel)
 	_layout_manual_panel()
@@ -1356,11 +1695,12 @@ func _toggle_manual() -> void:
 	if manual_panel.visible:
 		_close_manual()
 		return
+	_close_mobile_overlays()
 	_close_event_log()
 	_close_hero_roster()
 	manual_panel.visible = true
 	manual_button.set_pressed_no_signal(true)
-	manual_text.scroll_to_line(0)
+	manual_scroll.scroll_vertical = 0
 
 func _close_manual() -> void:
 	if manual_panel == null:
@@ -1374,13 +1714,20 @@ func _build_minimap() -> void:
 	minimap = MinimapC.new()
 	minimap.name = "Minimap"
 	get_node("UI/Root").add_child(minimap)
+	hud.move_child(minimap, 0)
 	minimap.setup(sim.world, sim, map_view)
 	minimap.tile_jump.connect(_on_minimap_jump)
 	_layout_minimap()
 
 func _layout_minimap() -> void:
-	# Bottom-right, with the manual book tucked into the corner beside it.
+	# Keep the mobile map away from the dock, placement card and inspector.
+	minimap.fit_to(Vector2(250, 185), 0.5 if compact_layout else 1.0)
+	minimap.visible = not compact_layout or mobile_minimap_shown
 	var h: float = minimap.custom_minimum_size.y
+	if compact_layout:
+		var x := get_viewport_rect().size.x - minimap.custom_minimum_size.x - 8
+		_place_rect(minimap, Rect2(Vector2(x, MOBILE_RIBBON_HEIGHT + 6), minimap.custom_minimum_size))
+		return
 	minimap.anchor_left = 1.0
 	minimap.anchor_right = 1.0
 	minimap.anchor_top = 1.0
@@ -1398,6 +1745,7 @@ func _on_minimap_jump(p: Vector2i) -> void:
 func _build_speed_panel() -> void:
 	speed_panel = PanelContainer.new()
 	speed_panel.name = "SpeedPanel"
+	speed_panel.add_theme_stylebox_override("panel", Responsive.surface(Color("151e25")))
 	speed_panel.visible = false
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -1410,6 +1758,7 @@ func _build_speed_panel() -> void:
 		var b := Button.new()
 		b.text = "%sx" % str(s)
 		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(48, 48)
 		b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(_set_speed.bind(s))
 		row.add_child(b)
@@ -1417,6 +1766,7 @@ func _build_speed_panel() -> void:
 	# Fog of war can be switched off here to troubleshoot the map view.
 	fog_check = CheckButton.new()
 	fog_check.text = "Fog of war"
+	fog_check.custom_minimum_size.y = 48
 	fog_check.button_pressed = sim.fog_enabled
 	fog_check.add_theme_font_size_override("font_size", 18)
 	fog_check.toggled.connect(_set_fog)
@@ -1427,16 +1777,21 @@ func _build_speed_panel() -> void:
 	vb.add_child(row)
 	vb.add_child(fog_check)
 	vb.add_child(lair_counts_label)
-	speed_panel.add_child(vb)
+	var scroll := Responsive.scroll_body()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(vb)
+	speed_panel.add_child(scroll)
 	get_node("UI/Root").add_child(speed_panel)
-	speed_panel.anchor_left = 1.0
-	speed_panel.anchor_right = 1.0
-	speed_panel.offset_left = -260.0
-	speed_panel.offset_right = -16.0
-	speed_panel.offset_top = 76.0
-	speed_panel.offset_bottom = 360.0
 	_mark_speed_buttons()
 	dev_button.pressed.connect(_on_dev_pressed)
+
+func _layout_speed_panel() -> void:
+	var view := get_viewport_rect().size
+	if compact_layout:
+		var h := minf(250, view.y - DOCK_HEIGHT - MOBILE_RIBBON_HEIGHT - 10)
+		_place_rect(speed_panel, Rect2(view.x - 226, MOBILE_RIBBON_HEIGHT + 4, 220, h))
+	else:
+		_place_rect(speed_panel, Rect2(view.x - 296, 72, 280, 290))
 
 func _set_fog(on: bool) -> void:
 	sim.set_fog_enabled(on)
@@ -1444,7 +1799,10 @@ func _set_fog(on: bool) -> void:
 	minimap.queue_redraw()
 
 func _on_dev_pressed() -> void:
-	speed_panel.visible = not speed_panel.visible
+	var opening := not speed_panel.visible
+	if opening:
+		_close_mobile_overlays()
+	speed_panel.visible = opening
 	fog_check.set_pressed_no_signal(sim.fog_enabled)
 	_mark_speed_buttons()
 

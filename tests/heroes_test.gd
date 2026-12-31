@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_test_flee_does_not_stick()
 	_test_bounty_flow()
 	_test_goal_persistence()
+	_test_rogue_blocked_venture()
 	_test_hero_idle_pause()
 	_test_explore_continuation()
 	_test_explore_bounty_flow()
@@ -628,6 +629,29 @@ func _test_goal_persistence() -> void:
 	sim.update()
 	if h.goal == "bounty":
 		_fail("hero kept chasing a removed bounty")
+
+func _test_rogue_blocked_venture() -> void:
+	var sim = _make_sim(284)
+	var h = _spawn_at(sim, "rogue", sim.keep_pos + Vector2i(-1, -1))
+	if h == null:
+		return
+	var tavern := Vector2i(5, 5)
+	sim.world.set_terrain(tavern, sim.world.GRASS)
+	for d in sim.world.DIRS_ALL:
+		sim.world.set_terrain(tavern + d, sim.world.MOUNTAIN)
+	sim.buildings[tavern] = {"kind": "tavern", "complete": true}
+	sim.taverns = 1
+	h.goal = "carouse"
+	h.goal_done = false
+	h.goal_target = tavern
+	# The existing venture is still valid on paper, but has no route.
+	# Retrying it as a successful resume every tick strands the rogue.
+	var desc = load("res://scripts/descriptions.gd")
+	for i in 24:
+		sim._assign_heroes()
+		if h.state == "to_target" and h.goal != "carouse" and not h.path.is_empty():
+			return
+	_fail("rogue stayed on a blocked venture: %s" % desc.agent_activity(h))
 
 func _test_hero_idle_pause() -> void:
 	# A finished venture buys a short breath before the next choice: the

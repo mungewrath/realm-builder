@@ -11,6 +11,8 @@ Realm Builder is an indirect kingdom sim. You do not command heroes or choose th
 
 ## Controls and the Interface
 
+On a narrow or short screen, the bottom toolbar has **Build**, **Heroes**, **Log**, and **Guide**. **Build** opens a scrollable list and closes when you pick a building, leaving the map clear for placement. The gear at the top right opens **Save**, **Load**, **Tune**, and **Dev**. Tap the map icon beside it to show or hide the minimap. Swipe inside the compact inspector to see more details and actions.
+
 - **Pan and zoom:** drag the map with one finger or the mouse; pinch to zoom. The map is larger than the screen.
 - **Inspect:** tap a building, unit, den, or loot pile to open its card. The card explains what it does, what it is doing now, and the actions available there. A selected unit or structure also shows its current health with a bar and exact numbers.
 - **Build:** choose a hall in the build bar, tap a map tile to preview it, then press the check button to commit. The ghost turns red when the site is blocked. The X cancels.
@@ -27,9 +29,9 @@ When the game opens you see the main menu: **New Game** starts a fresh realm, **
 
 ## Tuning the Realm (Settings)
 
-Open **Game Settings** from the main menu, or **Tune** during a realm. Its values are grouped into pages: starting conditions and the wilderness, the economy and building costs, hall production, heroes, combat, wildlife and dens, factions and plague, and sight and fog. On a computer most values can be nudged with a slider or typed precisely. On a phone or tablet, tap a value to open a large number pad (with step buttons) so nothing changes while you scroll, and booleans are simple On/Off buttons. Most values take effect immediately, even mid-game through the **Tune** button.
+Open **Game Settings** from the main menu, or **Tune** during a realm. Its values are grouped into pages: starting conditions and the wilderness, the economy and building costs, hall production, heroes, combat, wildlife and dens, factions and plague, and sight and fog. On a computer most numbers can be adjusted inline. On a phone, tap a number to open an editor with a slider where the range is suitable and a keypad for exact entry. **Apply** saves the edit; **Cancel** discards it. On/Off switches apply as soon as you tap them.
 
-Values marked **(restart)** describe the realm itself — the wilderness layout, the starting purse and people, building footprints, and similar foundations. Changing one stores the new value right away; press **Restart Realm** (or start a fresh realm) to play under it. Everything else — prices, pacing, hero growth, raid pressure, plague risk — applies as you adjust it, so you can feel a change and readjust in the same session.
+Values marked **(restart)** describe the realm itself — the wilderness layout, the starting purse and people, building footprints, and similar foundations. Changing one stores the new value right away; press **Restart** in the settings section list (or start a fresh realm) to play under it. Everything else — prices, pacing, hero growth, raid pressure, plague risk — applies as you adjust it, so you can feel a change and readjust in the same session.
 
 Your tweaks save automatically in the browser or app and are still there after a refresh or a new session. A `*` beside a value (and on its section) marks tweaks that differ from the shipped defaults, and each section can be reset on its own.
 
@@ -42,7 +44,7 @@ The shipped defaults are the values the game was balanced around; tuning is for 
 
 ## Saving and Loading
 
-A running realm is saved automatically in the background at regular intervals. When a saved realm exists, **Load Game** on the main menu — or **Load Saved Realm** in the in-game settings — resumes it after reopening the game or before starting a new realm.
+A running realm is saved automatically in the background at regular intervals. To save or load in-game, use the gear menu on mobile or the settings section list on desktop. When a saved realm exists, **Load Game** on the main menu also resumes it.
 
 A saved realm stores the state of the world and its people — terrain, buildings, heroes, lairs, charted ground, and the realm's progress — but it does not freeze your tuning values. Loading applies whatever settings you currently have selected, so a realm resumed after a tuning change uses the new rules instead of the ones in effect when it was saved. Older saves remain usable as new settings and state are added: anything missing from an older save falls back to the current defaults. There is no away-time simulation; the realm resumes exactly where it was left.
 
@@ -156,7 +158,7 @@ You influence heroes through:
 
 ### Hero Levels and Gear
 
-Heroes earn experience from meaningful ventures: kills and den clears, exploring, hunting, tending wild lairs, looting treasure, honest worksite labour, and carousing. A class's primary pursuit pays in full, while activities outside it teach only a small fraction, so heroes grow along the path they already favour rather than by dabbling everywhere. Combat experience is unaffected by this. Each new level asks for a little more experience than the last, with the cost rising gradually faster at higher levels.
+Heroes earn experience from meaningful ventures: kills and den clears, exploring, hunting, tending wild lairs, looting treasure, honest worksite labour, and carousing. If an interrupted venture can't be resumed because the route is blocked, the hero looks for something else to do. A class's primary pursuit pays in full, while activities outside it teach only a small fraction, so heroes grow along the path they already favour rather than by dabbling everywhere. Combat experience is unaffected by this. Each new level asks for a little more experience than the last, with the cost rising gradually faster at higher levels.
 
 Hero attacks are not guaranteed. A **level-1 hero has about 40% accuracy**; each level adds **5 points of accuracy**, up to **90%**. The damage dealt by a hit rises much more slowly than raw level—roughly **+1 every third level**—and den sieges use the same accuracy and damage. Higher levels therefore make heroes more reliable rather than multiplying their damage.
 

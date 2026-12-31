@@ -11,6 +11,7 @@ const SHIPPED_TMP := "user://_settings_test_shipped.cfg"
 const NO_SHIPPED := "res://__settings_test_missing__.cfg"
 
 func _initialize() -> void:
+	await process_frame
 	_test_schema()
 	_test_defaults_match_code()
 	_test_layers_and_persistence()
@@ -238,6 +239,8 @@ func _test_apply_live() -> void:
 func _test_screen_builds() -> void:
 	var s = _settings()
 	var screen = load("res://scripts/settings_screen.gd").new()
+	root.add_child(screen)
+	screen._force_compact = 0
 	screen.setup(s, false)
 	if screen._rows.size() != s.schema.size():
 		_fail("screen rows %d != schema %d" % [screen._rows.size(), s.schema.size()])
@@ -262,16 +265,6 @@ func _test_screen_builds() -> void:
 	screen.show_index()
 	if screen._compact and screen._detail_pane.visible:
 		_fail("compact index page should hide the detail page")
-	# Responsive metrics: pure mapping from synthetic display sizes.
-	var phone_land = screen._compute_metrics(Vector2(1557, 720), Vector2(2532, 1170), 3.0)
-	if not phone_land.compact or float(phone_land.scale) < 1.6:
-		_fail("phone landscape not compact/scaled: %s" % str(phone_land))
-	var phone_port = screen._compute_metrics(Vector2(1280, 2773), Vector2(1170, 2532), 3.0)
-	if not phone_port.compact or float(phone_port.scale) < 2.4:
-		_fail("phone portrait not compact/scaled: %s" % str(phone_port))
-	var desk = screen._compute_metrics(Vector2(1280, 720), Vector2(1920, 1080), 1.0)
-	if desk.compact or not is_equal_approx(float(desk.scale), 1.0):
-		_fail("desktop misclassified as compact: %s" % str(desk))
 	# Forced compact rebuild stacks label above controls (VBox rows),
 	# replaces sliders/spins with a large value button, and uses ASCII-only
 	# labels (no missing-glyph placeholders on iOS).
@@ -287,8 +280,11 @@ func _test_screen_builds() -> void:
 	var bool_rec: Dictionary = screen._rows["fog_enabled"]
 	if not bool_rec.get("toggle", false):
 		_fail("compact bool row is not a toggle button")
-	if screen._subtitle.text.contains(String.chr(0x27F3)) or not screen._subtitle.text.contains("(restart)"):
-		_fail("subtitle still uses the broken restart glyph")
+	var toggle: Button = bool_rec.check
+	var old_fog := bool(s.get_value("fog_enabled"))
+	toggle.button_pressed = not old_fog
+	if s.get_value("fog_enabled") == old_fog or toggle.text != ("Off" if old_fog else "On"):
+		_fail("touch toggle failed to update the value and label")
 	# Tapping the value button opens the in-app keypad editor; typing digits
 	# and Apply updates the setting without needing an OS keyboard.
 	screen._open_editor("start_gold")
@@ -319,7 +315,28 @@ func _test_screen_builds() -> void:
 	screen._editor_apply()
 	if int(s.get_value("start_gold")) != 10 + int(s.entry("start_gold").step):
 		_fail("step button did not step: %s" % str(s.get_value("start_gold")))
+	# Moving the slider only edits the draft. Rotation/rebuild preserves the
+	# draft and only Apply writes it back; Cancel leaves the original intact.
+	s.set_value("map_scale", 3)
+	screen._open_editor("map_scale")
+	if not screen._editor_slider.visible:
+		_fail("bounded value editor has no touch slider")
+	screen._editor_slider.value = 5
+	if int(s.get_value("map_scale")) != 3:
+		_fail("slider wrote before Apply")
+	screen.rebuild_screen()
+	if screen._editor_text != "5" or not screen._editor_layer.visible:
+		_fail("settings rebuild lost the open editor's draft")
+	screen._close_editor()
+	if int(s.get_value("map_scale")) != 3:
+		_fail("Cancel wrote the slider draft")
+	screen._open_editor("map_scale")
+	screen._editor_slider.value = 5
+	screen._editor_apply()
+	if int(s.get_value("map_scale")) != 5:
+		_fail("Apply did not commit the slider draft")
 	screen._force_compact = -1
+	screen.free()
 
 func _test_shipped_file() -> void:
 	if not FileAccess.file_exists("res://settings/game_settings.cfg"):
