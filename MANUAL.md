@@ -11,7 +11,7 @@ Realm Builder is an indirect kingdom sim. You do not command heroes or choose th
 
 ## Controls and the Interface
 
-On a narrow or short screen, the bottom toolbar has **Build**, **Heroes**, **Log**, and **Guide**. **Build** opens a scrollable list and closes when you pick a building, leaving the map clear for placement. The gear at the top right opens **Save**, **Load**, **Tune**, and **Dev**. Tap the map icon beside it to show or hide the minimap. Swipe inside the compact inspector to see more details and actions.
+On a narrow or short screen, the bottom toolbar has **Build**, **Heroes**, **Log**, and **Guide**. **Build** opens a scrollable list and closes when you pick a building, leaving the map clear for placement. The gear at the top right opens **New Game**, **Save**, **Load**, **Tune**, and **Dev**. **New Game** opens the mode picker; choose **Back** to return to the current realm. Tap the map icon beside the gear to show or hide the minimap. Swipe inside the compact inspector to see more details and actions.
 
 - **Pan and zoom:** drag the map with one finger or the mouse; pinch to zoom. The map is larger than the screen.
 - **Inspect:** tap a building, unit, den, or loot pile to open its card. The card explains what it does, what it is doing now, and the actions available there. A selected unit or structure also shows its current health with a bar and exact numbers.
@@ -25,7 +25,15 @@ On a narrow or short screen, the bottom toolbar has **Build**, **Heroes**, **Log
 
 ## Main Menu
 
-When the game opens you see the main menu: **New Game** starts a fresh realm, **Load Game** resumes a saved one when a save exists, and **Game Settings** opens the tuning screen before you begin. The settings screen's **Back to Menu** returns here so you can adjust values and then start.
+When the game opens, **New Game** lets you choose **Standard Playtesting** or **Roll the Bones**. **Load Game** resumes a saved realm, and **Game Settings** opens the tuning screen before you begin. Use **Back to Menu** to return after tuning.
+
+### Roll the Bones
+
+**Standard Playtesting** is the open-ended realm using your current settings. **Roll the Bones** gives you a fresh combination of construction bans, enemy lairs, and a victory objective. Farms and houses always remain available; any other buildable structure can be banned. Banned choices are marked in the build menu.
+
+The opening briefing lists the bans, the enemy lair types, and your objective. Tap the objective meter below the realm status to reopen it. On compact screens, the chevron beside the minimap button in the top ribbon hides or shows the meter. Possible objectives include earning gold over the whole run (starting gold doesn't count, and spending doesn't undo progress), finishing new buildings of a specified type, attracting heroes, delivering food, or destroying every lair of a specified type. Those objective lairs won't disappear on their own or respawn after they're destroyed. Completing the objective records a win and lets you keep playing.
+
+Roll the Bones starts with your current settings, including starting gold, building costs, map size, and lair density. The raid and wild ecology systems are active, and the roll selects a mix of wilderness enemies: raiders, predators, hags, and kobold thieves can all show up. Which types can spawn depends on suitable terrain. Each omitted type slightly increases the density of the remaining mix on top of your lair-density setting. Prey can still support the wilderness food chains. A goal to destroy a lair type counts the lairs that actually spawned; post bounties to direct heroes against lairs they wouldn't normally attack. The roll doesn't change your saved or exported tuning. **Restart** starts over in the same mode with the same roll seed; changing the settings can change the resulting realm and objective.
 
 ## Tuning the Realm (Settings)
 
@@ -46,7 +54,7 @@ The shipped defaults are the values the game was balanced around; tuning is for 
 
 A running realm is saved automatically in the background at regular intervals. To save or load in-game, use the gear menu on mobile or the settings section list on desktop. When a saved realm exists, **Load Game** on the main menu also resumes it.
 
-A saved realm stores the state of the world and its people — terrain, buildings, heroes, lairs, charted ground, and the realm's progress — but it does not freeze your tuning values. Loading applies whatever settings you currently have selected, so a realm resumed after a tuning change uses the new rules instead of the ones in effect when it was saved. Older saves remain usable as new settings and state are added: anything missing from an older save falls back to the current defaults. There is no away-time simulation; the realm resumes exactly where it was left.
+A saved realm stores the state of the world and its people — terrain, buildings, heroes, lairs, charted ground, and the realm's progress — but it does not freeze your tuning values. Loading applies whatever settings you currently have selected. A Roll the Bones save keeps its original restrictions, enemies, objective, and progress, including any win. Older saves without a roll load as Standard Playtesting. There is no away-time simulation; the realm resumes where it was left.
 
 ## The Core Loop
 

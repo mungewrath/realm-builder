@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_cleanup()
 	await _test_menu_flow()
 	await _test_menu_load()
+	await _test_roll_menu()
 	print("RESULT: %s" % ["PASS" if not failed else "FAIL"])
 	_cleanup()
 	quit(1 if failed else 0)
@@ -66,8 +67,15 @@ func _test_menu_flow() -> void:
 	main.settings_screen._start_button.emit_signal("pressed")
 	if not main.main_menu.visible or main.settings_screen.visible:
 		_fail("Back to Menu did not return to the main menu")
-	# New Game starts immediately and hides the menu.
+	# New Game opens the mode picker before starting a realm.
 	main.menu_new_button.emit_signal("pressed")
+	if main.game_started or not main.mode_actions.visible or main.menu_actions.visible:
+		_fail("New Game did not open the mode picker")
+	main.mode_actions.get_child(2).pressed.emit()
+	if not main.menu_actions.visible or main.mode_actions.visible:
+		_fail("Back did not close the mode picker")
+	main.menu_new_button.pressed.emit()
+	main.menu_standard_button.pressed.emit()
 	if not main.game_started:
 		_fail("New Game did not start the realm")
 	if main.main_menu.visible:
@@ -80,7 +88,66 @@ func _test_menu_flow() -> void:
 		_fail("New Game did not use settings changed from the menu: %d" % main.sim.gold)
 	if main.tick_timer.is_stopped():
 		_fail("tick timer not started by New Game")
+	if not main.sim.challenge.is_empty() or main.challenge_panel.visible:
+		_fail("standard playtesting should not have a rolled challenge")
 	await _test_mobile_layout(main)
+	main.queue_free()
+	await process_frame
+
+func _test_roll_menu() -> void:
+	var main = await _spawn_main(SAVE_TMP)
+	main.menu_new_button.pressed.emit()
+	main.menu_roll_button.pressed.emit()
+	if not main.game_started or main.sim.challenge.is_empty() or not main.challenge_dialog.visible:
+		_fail("Roll the Bones did not start with a visible briefing")
+	else:
+		var tick: int = main.sim.tick
+		main._on_tick()
+		if main.sim.tick != tick:
+			_fail("the briefing should pause the simulation")
+		main.challenge_dialog.hide()
+		main.challenge_button.pressed.emit()
+		if not main.challenge_dialog.visible or not main.challenge_dialog.dialog_text.contains("Banned:"):
+			_fail("the Goal button did not reopen the briefing")
+		if not main._save_now() or not main._load_game() or main.sim.challenge.is_empty() \
+				or not main.challenge_panel.visible:
+			_fail("loading a rolled save did not restore its Goal button")
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+		root.content_scale_size = Vector2i(320, 568)
+		await process_frame
+		await process_frame
+		var meter: Rect2 = main.challenge_panel.get_global_rect()
+		if meter.position.y < main.compact_hud.get_global_rect().end.y \
+				or meter.intersects(main.minimap.get_global_rect()):
+			_fail("mobile objective meter overlaps the ribbon or minimap")
+		if main.challenge_bar.max_value != main.sim.challenge.goal.target:
+			_fail("progress bar did not use the rolled objective target")
+		if main.challenge_toggle.get_parent() != main.minimap_button.get_parent():
+			_fail("goal and minimap toggles should share the top ribbon")
+		main.challenge_toggle.pressed.emit()
+		await process_frame
+		if main.challenge_panel.visible or not main.challenge_toggle.is_visible_in_tree():
+			_fail("collapsing the objective meter should hide the panel and keep the ribbon toggle")
+		main.challenge_toggle.pressed.emit()
+		if not main.challenge_bar.is_visible_in_tree():
+			_fail("objective meter did not expand")
+		var old_realm = main.sim
+		main.gear_button.pressed.emit()
+		if not main.gear_new_button.is_visible_in_tree():
+			_fail("gear menu is missing New Game")
+		main.gear_new_button.pressed.emit()
+		if not main.main_menu.visible or not main.mode_actions.visible or main.gear_menu.visible:
+			_fail("gear New Game did not open the mode picker")
+		main.mode_actions.get_child(2).pressed.emit()
+		if main.main_menu.visible or main.sim != old_realm:
+			_fail("Back did not return to the current realm")
+		main.gear_button.pressed.emit()
+		main.gear_new_button.pressed.emit()
+		main.menu_standard_button.pressed.emit()
+		if main.sim == old_realm or not main.sim.challenge.is_empty() or main.main_menu.visible:
+			_fail("choosing a mode from the gear menu did not start a fresh realm")
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	main.queue_free()
 	await process_frame
 
@@ -120,9 +187,11 @@ func _test_mobile_layout(main: Node) -> void:
 				_fail("minimap disappeared after a jump")
 			main._inspect(main.sim.keep_pos)
 			await process_frame
-			if not main.inspect_panel.visible or main.inspect_panel.size.y > 156 \
-					or main.inspect_title.get_theme_font_size("font_size") >= 16:
-				_fail("mobile inspector takes up too much room")
+			var inspector: Rect2 = main.inspect_panel.get_global_rect()
+			if not main.inspect_panel.visible or inspector.size.y < 225 or inspector.size.y > 234 \
+					or inspector.intersects(main.minimap.get_global_rect()) \
+					or inspector.intersects(main.mobile_dock.get_global_rect()):
+				_fail("enlarged mobile inspector did not fit at %s: %s" % [view, inspector])
 			main.mobile_build_button.pressed.emit()
 			await process_frame
 			if not main.build_sheet.visible or not bounds.encloses(main.build_sheet.get_global_rect()):

@@ -8,6 +8,7 @@ const SettingsC = preload("res://scripts/game_settings.gd")
 const SettingsScreenC = preload("res://scripts/settings_screen.gd")
 const GameSaveC = preload("res://scripts/game_save.gd")
 const Responsive = preload("res://scripts/responsive_ui.gd")
+const RollC = preload("res://scripts/roll_the_bones.gd")
 
 const AUTOSAVE_INTERVAL := 60.0
 
@@ -82,12 +83,24 @@ var menu_new_button: Button
 var menu_load_button: Button
 var menu_settings_button: Button
 var menu_card: PanelContainer
+var menu_actions: VBoxContainer
+var mode_actions: VBoxContainer
+var menu_standard_button: Button
+var menu_roll_button: Button
+var challenge_panel: PanelContainer
+var challenge_body: VBoxContainer
+var challenge_button: Button
+var challenge_bar: ProgressBar
+var challenge_toggle: Button
+var challenge_collapsed := false
+var challenge_dialog: AcceptDialog
 var compact_hud: PanelContainer
 var compact_stats: Label
 var compact_event: Label
 var gear_button: Button
 var gear_menu: PanelContainer
 var gear_load_button: Button
+var gear_new_button: Button
 var gear_status: Label
 var minimap_button: Button
 var mobile_minimap_shown := true
@@ -165,6 +178,7 @@ func _ready() -> void:
 	_build_speed_panel()
 	_build_tune_button()
 	_build_mobile_hud()
+	_build_challenge_hud()
 	_build_settings_screen()
 	_build_main_menu()
 	hero_roster_button.pressed.connect(_toggle_hero_roster)
@@ -185,9 +199,10 @@ func _ready() -> void:
 	add_child(autosave_timer)
 	settings_screen.set_has_save(save_manager.has_save())
 	_show_main_menu()
-	if get_tree().has_meta("majesty_restart_realm") and bool(get_tree().get_meta("majesty_restart_realm")):
+	if get_tree().has_meta("majesty_restart_realm"):
+		var roll_seed := int(get_tree().get_meta("majesty_restart_realm"))
 		get_tree().remove_meta("majesty_restart_realm")
-		call_deferred("_start_game")
+		call_deferred("_start_game", roll_seed)
 	_refresh()
 
 func _sync_web_scale() -> void:
@@ -238,6 +253,8 @@ func _build_mobile_hud() -> void:
 	tools.add_child(_hud_button("Save", _save_from_gear))
 	gear_load_button = _hud_button("Load", _load_from_gear)
 	tools.add_child(gear_load_button)
+	gear_new_button = _hud_button("New Game", _on_new_game_pressed)
+	tools.add_child(gear_new_button)
 	gear_status = Label.new()
 	gear_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	gear_status.add_theme_font_size_override("font_size", 16)
@@ -366,6 +383,7 @@ func _layout_interface() -> void:
 		control.visible = not compact_layout
 	_sync_log_buttons()
 	compact_hud.visible = compact_layout
+	_layout_challenge_hud()
 	mobile_dock.visible = compact_layout
 	mobile_dock.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	mobile_dock.offset_top = -DOCK_HEIGHT
@@ -426,26 +444,20 @@ func _center_card(control: Control, width: float, height: float) -> void:
 	var dimensions := Vector2(minf(width, view.x - 16), minf(height, view.y - 16))
 	_place_rect(control, Rect2((view - dimensions) / 2.0, dimensions))
 
-func _start_game() -> void:
-	if game_started:
-		settings_screen.visible = false
-		main_menu.visible = false
-		return
-	game_started = true
-	settings.apply_to(sim, game_world, false)
-	game_world.generate(int(settings.get_value("world_seed", 20261114)))
-	sim.attach_world(game_world)
-	map_view.visible = true
-	_setup_map_view()
-	_build_minimap()
-	fog_check.set_pressed_no_signal(sim.fog_enabled)
-	get_node("UI/Root").visible = true
-	settings_screen.visible = false
-	settings_screen.set_in_game(true)
-	main_menu.visible = false
-	tick_timer.start()
-	autosave_timer.start()
-	_refresh()
+func _start_game(roll_seed := -1) -> void:
+	var next_sim = sim if not game_started else load("res://scripts/kingdom.gd").new()
+	var next_world = game_world if not game_started else load("res://scripts/world.gd").new()
+	if roll_seed >= 0:
+		next_sim.challenge = RollC.begin(roll_seed)
+	settings.apply_to(next_sim, next_world, false)
+	next_world.generate(int(settings.get_value("world_seed", 20261114)))
+	next_sim.attach_world(next_world)
+	challenge_collapsed = false
+	_update_challenge_toggle()
+	_enter_realm(next_sim, next_world)
+	settings_screen.set_status("")
+	if roll_seed >= 0:
+		_show_challenge()
 
 func _save_now() -> bool:
 	if not game_started:
@@ -458,7 +470,7 @@ func _save_now() -> bool:
 	return err == OK
 
 func _autosave() -> void:
-	if not game_started:
+	if not game_started or main_menu.visible:
 		return
 	save_manager.save_game(sim, game_world)
 	if settings_screen != null:
@@ -472,14 +484,21 @@ func _load_game() -> bool:
 		if settings_screen != null:
 			settings_screen.set_status("The saved realm could not be loaded.")
 		return false
+	_enter_realm(loaded.sim, loaded.world)
+	settings_screen.set_status("Saved realm loaded with current settings.")
+	return true
+
+func _enter_realm(next_sim, next_world) -> void:
+	_close_mobile_overlays()
 	build_mode = ""
 	_clear_placement()
 	_close_inspect()
 	_close_manual()
 	_close_event_log()
 	_close_hero_roster()
-	sim = loaded.sim
-	game_world = loaded.world
+	challenge_dialog.hide()
+	sim = next_sim
+	game_world = next_world
 	game_started = true
 	main_menu.visible = false
 	map_view.visible = true
@@ -493,13 +512,11 @@ func _load_game() -> bool:
 	get_node("UI/Root").visible = true
 	settings_screen.visible = false
 	settings_screen.set_in_game(true)
-	settings_screen.set_has_save(true)
-	settings_screen.set_status("Saved realm loaded with current settings.")
+	settings_screen.set_has_save(save_manager.has_save())
 	tick_timer.start()
 	autosave_timer.start()
 	_refresh()
 	_refresh_inspect()
-	return true
 
 func _setup_map_view() -> void:
 	map_view.setup(game_world, sim)
@@ -578,18 +595,35 @@ func _build_main_menu() -> void:
 	subtitle.add_theme_font_size_override("font_size", 18)
 	subtitle.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
 	vb.add_child(subtitle)
+	menu_actions = VBoxContainer.new()
+	menu_actions.add_theme_constant_override("separation", 10)
+	vb.add_child(menu_actions)
 	menu_new_button = _menu_button("New Game")
 	menu_new_button.name = "NewGameButton"
 	menu_new_button.pressed.connect(_on_new_game_pressed)
-	vb.add_child(menu_new_button)
+	menu_actions.add_child(menu_new_button)
 	menu_load_button = _menu_button("Load Game")
 	menu_load_button.name = "LoadGameButton"
 	menu_load_button.pressed.connect(_on_load_game_pressed)
-	vb.add_child(menu_load_button)
+	menu_actions.add_child(menu_load_button)
 	menu_settings_button = _menu_button("Game Settings")
 	menu_settings_button.name = "GameSettingsButton"
 	menu_settings_button.pressed.connect(_on_menu_settings_pressed)
-	vb.add_child(menu_settings_button)
+	menu_actions.add_child(menu_settings_button)
+	mode_actions = VBoxContainer.new()
+	mode_actions.add_theme_constant_override("separation", 10)
+	vb.add_child(mode_actions)
+	menu_standard_button = _menu_button("Standard Playtesting")
+	menu_standard_button.tooltip_text = "Start an open-ended realm with your current settings."
+	menu_standard_button.pressed.connect(func() -> void: _start_game())
+	mode_actions.add_child(menu_standard_button)
+	menu_roll_button = _menu_button("Roll the Bones")
+	menu_roll_button.tooltip_text = "Roll construction bans, enemy lairs, and a goal."
+	menu_roll_button.pressed.connect(func() -> void: _start_game(randi()))
+	mode_actions.add_child(menu_roll_button)
+	var back := _menu_button("Back")
+	back.pressed.connect(_on_mode_back_pressed)
+	mode_actions.add_child(back)
 	menu_status = Label.new()
 	menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -617,6 +651,8 @@ func _show_main_menu() -> void:
 		return
 	var has_save: bool = save_manager != null and save_manager.has_save()
 	main_menu.visible = true
+	menu_actions.show()
+	mode_actions.hide()
 	settings_screen.visible = false
 	settings_screen.set_in_game(false)
 	menu_load_button.disabled = not has_save
@@ -626,8 +662,17 @@ func _show_main_menu() -> void:
 	menu_status.text = ""
 
 func _on_new_game_pressed() -> void:
-	main_menu.visible = false
-	_start_game()
+	_close_mobile_overlays()
+	main_menu.show()
+	menu_actions.hide()
+	mode_actions.show()
+	menu_status.hide()
+
+func _on_mode_back_pressed() -> void:
+	if game_started:
+		main_menu.hide()
+	else:
+		_show_main_menu()
 
 func _on_load_game_pressed() -> void:
 	main_menu.visible = false
@@ -659,7 +704,7 @@ func _on_settings_start() -> void:
 
 func _on_restart_requested() -> void:
 	settings.save_user()
-	get_tree().set_meta("majesty_restart_realm", true)
+	get_tree().set_meta("majesty_restart_realm", int(sim.challenge.get("seed", -1)))
 	get_tree().reload_current_scene()
 
 func _on_setting_changed(_key: String, _value) -> void:
@@ -724,6 +769,8 @@ func _on_sewers_pressed() -> void:
 	_toggle_build("sewers")
 
 func _toggle_build(kind: String) -> void:
+	if sim.building_banned(kind):
+		return
 	if compact_layout:
 		build_sheet.hide()
 	build_mode = "" if build_mode == kind else kind
@@ -789,6 +836,8 @@ func _refresh_placement() -> void:
 	_sync_log_buttons()
 
 func _on_tick() -> void:
+	if main_menu.visible or challenge_dialog.visible:
+		return
 	map_view.begin_tick()
 	sim.update()
 	map_view.queue_redraw()
@@ -797,6 +846,7 @@ func _on_tick() -> void:
 	_refresh_inspect()
 
 func _refresh() -> void:
+	_refresh_challenge()
 	res_label.text = "Gold %d  |  Fed %d/%d  |  Farms %d" % [
 		sim.gold, mini(sim.fed_capacity(), sim.pop), sim.pop, sim.farms]
 	pop_label.text = "People %d / %d  |  Houses %d" % [sim.pop, sim.pop_cap, sim.houses]
@@ -839,8 +889,118 @@ func _refresh() -> void:
 		"graveyard": "Grave", "sewers": "Sewers"}
 	for kind in kinds:
 		var btn: Button = kinds[kind]
-		btn.disabled = sim.gold < sim.build_cost(kind)
-		btn.text = "%s %dg" % [short_names.get(kind, kind), sim.build_cost(kind)]
+		var banned: bool = sim.building_banned(kind)
+		btn.disabled = banned or sim.gold < sim.build_cost(kind)
+		btn.text = "%s · Banned" % short_names[kind] if banned \
+			else "%s %dg" % [short_names[kind], sim.build_cost(kind)]
+
+func _build_challenge_hud() -> void:
+	challenge_panel = PanelContainer.new()
+	challenge_panel.name = "ObjectiveMeter"
+	challenge_panel.add_theme_stylebox_override("panel", Responsive.surface(Color("151e25"), 4))
+	challenge_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	challenge_panel.hide()
+	hud.add_child(challenge_panel)
+	var row := HBoxContainer.new()
+	challenge_panel.add_child(row)
+	challenge_body = VBoxContainer.new()
+	challenge_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(challenge_body)
+	challenge_button = _hud_button("Goal", _show_challenge)
+	challenge_button.add_theme_font_size_override("font_size", 22)
+	challenge_body.add_child(challenge_button)
+	challenge_bar = ProgressBar.new()
+	challenge_bar.show_percentage = false
+	challenge_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	challenge_bar.add_theme_stylebox_override("background", Responsive.surface(Color("27343d"), 1))
+	challenge_bar.add_theme_stylebox_override("fill", Responsive.surface(Color("d1a75d"), 1))
+	challenge_body.add_child(challenge_bar)
+	challenge_toggle = _ribbon_button(null, "Collapse objective meter", _toggle_challenge_meter)
+	row.add_child(challenge_toggle)
+	_update_challenge_toggle()
+	compact_hud.resized.connect(_layout_challenge_hud)
+	challenge_dialog = AcceptDialog.new()
+	challenge_dialog.title = "Roll the Bones"
+	challenge_dialog.dialog_autowrap = true
+	challenge_dialog.ok_button_text = "Close"
+	add_child(challenge_dialog)
+
+func _layout_challenge_hud() -> void:
+	var parent: Control = hud if compact_layout else $UI/Root/Header
+	if challenge_panel.get_parent() != parent:
+		challenge_panel.reparent(parent, false)
+		parent.move_child(challenge_panel, compact_hud.get_index() + 1 if compact_layout else event_label.get_index())
+	var toggle_parent := minimap_button.get_parent() if compact_layout else challenge_body.get_parent()
+	if challenge_toggle.get_parent() != toggle_parent:
+		challenge_toggle.reparent(toggle_parent, false)
+		if compact_layout:
+			toggle_parent.move_child(challenge_toggle, minimap_button.get_index())
+	_update_challenge_visibility()
+	challenge_body.custom_minimum_size.x = 116 if compact_layout else 200
+	challenge_bar.custom_minimum_size.y = 4 if compact_layout else 8
+	if compact_layout:
+		var y := maxf(MOBILE_RIBBON_HEIGHT, compact_hud.size.y) + 4
+		_place_rect(challenge_panel, Rect2(Vector2(8, y), Vector2.ZERO))
+		challenge_panel.reset_size()
+
+func _toggle_challenge_meter() -> void:
+	challenge_collapsed = not challenge_collapsed
+	_update_challenge_toggle()
+	_layout_challenge_hud()
+
+func _update_challenge_toggle() -> void:
+	challenge_body.visible = not challenge_collapsed
+	challenge_toggle.set_pressed_no_signal(not challenge_collapsed)
+	challenge_toggle.icon = preload("res://scripts/chevron_down.svg") if challenge_collapsed \
+		else preload("res://scripts/chevron_up.svg")
+	var action := "Expand objective meter" if challenge_collapsed else "Collapse objective meter"
+	challenge_toggle.tooltip_text = action
+	challenge_toggle.accessibility_name = action
+
+func _update_challenge_visibility() -> void:
+	var active: bool = not sim.challenge.is_empty()
+	challenge_panel.visible = active and (not compact_layout or not challenge_collapsed)
+	challenge_toggle.visible = active
+
+func _refresh_challenge() -> void:
+	_update_challenge_visibility()
+	if sim.challenge.is_empty():
+		return
+	var progress := "%d/%d" % [sim.challenge.progress, sim.challenge.goal.target]
+	var text := "Goal complete!" if sim.challenge.won else "Goal: " + progress
+	challenge_button.text = text
+	challenge_button.tooltip_text = "Roll the Bones — " + text
+	challenge_bar.max_value = sim.challenge.goal.target
+	challenge_bar.value = sim.challenge.progress
+
+func _show_challenge() -> void:
+	if sim.challenge.is_empty():
+		return
+	var goal: Dictionary = sim.challenge.goal
+	var objective := ""
+	match goal.type:
+		"gold": objective = "Earn %d gold in total (excluding your starting purse)." % goal.target
+		"food": objective = "Deliver %d food to the palace." % goal.target
+		"heroes": objective = "Attract %d heroes over the course of the run." % goal.target
+		"build": objective = "Finish %d new buildings of this type: %s." % [
+			goal.target, Descriptions.building_title(goal.kind)]
+		"purge": objective = "Destroy every lair of this type: %s. They won't respawn." % \
+				sim.DEN_KINDS[goal.kind].title
+	var density_bonus := roundi((sim._challenge_density() - 1.0) * 100.0)
+	var bans := PackedStringArray()
+	for kind in sim.challenge.bans:
+		bans.append(Descriptions.building_title(kind))
+	var enemies := PackedStringArray()
+	for kind in sim.challenge.enemies:
+		enemies.append(sim.DEN_KINDS[kind].title)
+	var status := "Objective complete!" if sim.challenge.won else "Progress: %d / %d" % [
+		sim.challenge.progress, goal.target]
+	var roster := ", ".join(enemies) if not enemies.is_empty() else "None"
+	if density_bonus > 0 and not enemies.is_empty():
+		roster += " (+%d%% lair density)" % density_bonus
+	challenge_dialog.dialog_text = "%s\n%s\n\nBanned: %s\n\nEnemy lairs: %s\n\nRaids and wild ecology are active for this run." % [
+		objective, status, ", ".join(bans), roster]
+	challenge_dialog.popup_centered(Vector2i(int(minf(460, get_viewport_rect().size.x - 24)), 0))
 
 # --- Tap-to-inspect -------------------------------------------------------
 
@@ -1010,11 +1170,23 @@ func _layout_inspect_panel() -> void:
 		inspect_panel.offset_left = -340.0
 		inspect_panel.offset_right = -16.0
 		inspect_panel.offset_top = 72.0
-		inspect_panel.offset_bottom = -210.0
+		var minimap_reserve: float = minimap.custom_minimum_size.y + 20.0 if minimap != null else 205.0
+		var height := minf((vp.y - 282.0) * 1.5, vp.y - 72.0 - minimap_reserve)
+		inspect_panel.offset_bottom = 72.0 + height - vp.y
 	else:
 		var width := minf(218.0, vp.x * 0.62)
-		var height := clampf((vp.y - DOCK_HEIGHT) * 0.55, 108.0, 155.0)
-		_place_rect(inspect_panel, Rect2(vp.x - width - 8, vp.y - DOCK_HEIGHT - height - 6, width, height))
+		var height := clampf((vp.y - DOCK_HEIGHT) * 0.55, 108.0, 155.0) * 1.5
+		var bottom := vp.y - DOCK_HEIGHT - 6
+		var top_limit := MOBILE_RIBBON_HEIGHT + 6
+		var x := vp.x - width - 8
+		if minimap != null and bottom - height < minimap.get_global_rect().end.y + 4:
+			var beside_map: float = minimap.position.x - width - 4
+			if beside_map >= 180:
+				x = beside_map
+			else:
+				top_limit = minimap.get_global_rect().end.y + 4
+		height = minf(height, maxf(0, bottom - top_limit))
+		_place_rect(inspect_panel, Rect2(x, bottom - height, width, height))
 
 func _agents_here(p: Vector2i) -> Array:
 	# Goblins and wild creatures in ground no one has charted stay hidden

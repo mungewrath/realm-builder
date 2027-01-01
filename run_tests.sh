@@ -20,9 +20,9 @@ fail=0
 godot --headless --import > /dev/null 2>&1 || true
 
 if [ "$quick" -eq 1 ]; then
-	tests="sim agents inspect raids heroes combat_ui manual settings save menu font"
+	tests="sim agents inspect raids heroes combat_ui manual settings save menu roll_the_bones font"
 else
-	tests="sim agents inspect raids heroes combat_ui fog ecology factions terrain halls hero_progression m7_rest manual settings save menu font"
+	tests="sim agents inspect raids heroes combat_ui fog ecology factions terrain halls hero_progression m7_rest manual settings save menu roll_the_bones font"
 fi
 
 for t in $tests; do

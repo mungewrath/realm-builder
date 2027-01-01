@@ -28,6 +28,7 @@ const WORLD_FIELDS := [
 # Simulation state (not tunables from game_settings.gd). Buildings and RNG are
 # handled explicitly in build_save_data/restore.
 const SIM_FIELDS := [
+	"challenge",
 	"gold", "pop", "pop_cap", "farms", "houses", "tick",
 	"last_event", "event_log", "event_seq", "combat_feedback",
 	"keep_pos", "buildings", "food_delivered", "growth_mark", "shortage_mark",
@@ -168,12 +169,14 @@ func restore(data: Dictionary, settings) -> Dictionary:
 
 	var K = KingdomC.new()
 	K.world = W
+	# Load the run layer before applying tunables, then restore runtime state.
+	K.challenge = _copy(sim_data.get("challenge", {}))
 	if settings != null:
 		settings.apply_to(K, W, true)
 	K.world = W
 
 	for key in SIM_FIELDS:
-		if sim_data.has(key):
+		if key != "challenge" and sim_data.has(key):
 			K.set(key, _copy(sim_data[key]))
 
 	if sim_data.has("rng_seed"):

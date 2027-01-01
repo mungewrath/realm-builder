@@ -164,8 +164,10 @@ func _build_schema() -> void:
 	_b("start", "building_footprints", "Building footprints", bool(P.building_footprints), "restart")
 	_b("start", "unit_collision", "Units cannot share a tile", bool(P.unit_collision), "restart")
 	_b("start", "fog_enabled", "Fog of war", bool(P.fog_enabled))
-	_b("start", "wild_ecology", "Wild ecology (dens & creatures)", bool(P.wild_ecology), "restart")
-	_b("start", "raids_enabled", "Goblin raids", bool(P.raids_enabled))
+	_b("start", "wild_ecology", "Wild ecology (dens & creatures)", bool(P.wild_ecology), "restart",
+		"Roll the Bones always runs the ecology system with its own lair roster.")
+	_b("start", "raids_enabled", "Goblin raids", bool(P.raids_enabled), "live",
+		"In Roll the Bones, goblin raids depend on whether goblin dens were rolled.")
 	_b("start", "heroes_enabled", "Heroes arrive", bool(P.heroes_enabled))
 	_i("start", "peasant_agent_cap", "Visible peasant workers", K.PEASANT_AGENT_CAP, 1, 40)
 	_i("start", "event_log_max", "Event log size", K.EVENT_LOG_MAX, 10, 2000)
@@ -342,7 +344,7 @@ func _build_schema() -> void:
 	_i("weather", "den_raid_rest", "Den raid rest (ticks)", int(P.den_raid_rest), 0, 2000)
 	_i("weather", "den_muster_ticks", "Den muster every N ticks", int(P.den_muster_ticks), 1, 600)
 	_f("weather", "lair_density_exponent", "Lair density exponent", K.LAIR_DENSITY_EXPONENT, 0.0, 3.0, 0.1, "restart",
-		"Scales lair counts with map area.")
+		"Scales lair counts with map size, including enemies selected by Roll the Bones.")
 	_i("weather", "farm_plunder", "Farm plundered per raid beat", K.FARM_PLUNDER, 0, 100)
 	_i("weather", "house_plunder", "House plundered per raid beat", K.HOUSE_PLUNDER, 0, 100)
 	_i("weather", "den_max_level", "Den max level", K.DEN_MAX_LEVEL, 1, 10)
@@ -618,6 +620,8 @@ func _ls_set(text: String) -> void:
 # --- Applying to the simulation ------------------------------------------------
 
 func apply_to(kingdom, world, live_game: bool) -> void:
+	# Scenario values sit over effective settings during application only.
+	var overrides: Dictionary = kingdom.challenge_settings() if kingdom != null else {}
 	if world != null and not live_game:
 		world.configure(int(values.get("map_scale", 3)),
 			int(values.get("base_size_x", 48)), int(values.get("base_size_y", 32)))
@@ -632,7 +636,7 @@ func apply_to(kingdom, world, live_game: bool) -> void:
 				world.set(key, values[key])
 	for e in schema:
 		var key: String = e.key
-		var v = values.get(key, e.default)
+		var v = overrides.get(key, values.get(key, e.default))
 		if key == "world_seed":
 			continue
 		if _apply_world_key(world, key, v, live_game):

@@ -1,5 +1,8 @@
 const AgentC = preload("res://scripts/agents.gd")
 const WorldC = preload("res://scripts/world.gd")
+const RollC = preload("res://scripts/roll_the_bones.gd")
+
+var challenge: Dictionary = {}
 
 # The wilderness is a scaled-up realm. Lair and creature counts follow the
 # map's area so its denizens stay as dense as they were in the original world.
@@ -963,9 +966,41 @@ func attach_world(w) -> void:
 	_hero_over_cap_warnings_left = hero_over_cap_warnings
 	_hero_over_cap_warn_in = 0
 	_init_tension()
-	_spawn_dens()
-	if wild_ecology:
-		_seed_wild_dens()
+	if challenge.is_empty():
+		_spawn_dens()
+		if wild_ecology:
+			_seed_wild_dens()
+	else:
+		var dice := RandomNumberGenerator.new()
+		dice.seed = challenge.seed
+		var bans := build_costs.keys()
+		for kind in RollC.PROTECTED_BUILDINGS:
+			bans.erase(kind)
+		for i in dice.randi_range(2, 4):
+			challenge.bans.append(RollC.draw(bans, dice))
+		_seed_challenge_dens(dice)
+		challenge.goal = RollC.choose_goal(self, dice)
+
+func challenge_settings() -> Dictionary:
+	return {} if challenge.is_empty() else RollC.SETTING_OVERRIDES
+
+func building_banned(kind: String) -> bool:
+	return not challenge.is_empty() and challenge.bans.has(kind)
+
+func _challenge_progress(goal_type: String, amount: int, kind := "") -> void:
+	if challenge.is_empty() or challenge.won:
+		return
+	var goal: Dictionary = challenge.goal
+	if goal.get("type") != goal_type or goal.get("kind", "") != kind:
+		return
+	challenge.progress = mini(goal.target, challenge.progress + amount)
+	if challenge.progress >= goal.target:
+		challenge.won = true
+		last_event = "Roll the Bones: objective complete!"
+
+func _credit_gold(amount: int) -> void:
+	gold += amount
+	_challenge_progress("gold", amount)
 
 func set_fog_enabled(on: bool) -> void:
 	# Dev/tuning toggle. Turning fog back on re-charts from where the realm
@@ -1364,6 +1399,8 @@ func _building_padding_blocked(origin: Vector2i, kind: String) -> bool:
 	return false
 
 func build_block_reason(p: Vector2i, kind := "") -> String:
+	if building_banned(kind):
+		return "Forbidden in this Roll the Bones realm"
 	if world == null:
 		return "Cannot build there"
 	var rect := building_rect(p, kind)
@@ -1533,6 +1570,8 @@ func tick_repair(p: Vector2i) -> bool:
 
 func complete_building(p: Vector2i) -> void:
 	var b: Dictionary = buildings[p]
+	if b.complete:
+		return
 	b.complete = true
 	b.progress = build_work_ticks
 	match b.kind:
@@ -1565,6 +1604,7 @@ func complete_building(p: Vector2i) -> void:
 	if _is_hero_hall(b.kind) and _count_kind("hero") < hero_cap():
 		_hero_attraction_left = mini(_hero_attraction_left, hero_first_arrival_ticks)
 	last_event = "Finished building " + b.kind
+	_challenge_progress("build", 1, b.kind)
 
 func _is_hero_hall(kind: String) -> bool:
 	for cls in hero_classes:
@@ -1635,13 +1675,14 @@ func update() -> void:
 func _keep_trickle_tick() -> void:
 	# A soft floor under the economy: even a broke realm earns pocket coin.
 	if tick % int(keep_trickle_ticks) == 0:
-		gold += keep_trickle
+		_credit_gold(keep_trickle)
 
 func deliver(a) -> void:
 	match a.kind:
 		"peasant":
 			if a.carrying > 0:
 				food_delivered += a.carrying
+				_challenge_progress("food", a.carrying)
 				deliveries += 1
 				a.carrying = 0
 		"goblin", "creature", "bandit":
@@ -1659,10 +1700,10 @@ func deliver(a) -> void:
 		_:
 			if a.pouch > 0:
 				var amount: int = a.pouch
-				gold += amount
 				tax_deposited += amount
 				a.pouch = 0
 				last_event = "The collector delivered %d gold" % amount
+				_credit_gold(amount)
 
 func _spawn_peasant() -> void:
 	var a = AgentC.new()
@@ -2418,12 +2459,14 @@ func _place_goblin_den(p: Vector2i) -> void:
 	}
 
 func _den_respawn_tick() -> void:
+	if not _challenge_den_allowed("goblin_den"):
+		return
 	# Goblin lairs refill on their own clock; other dens (wild ecology) do
 	# not crowd them out of the cap.
 	if den_respawn_rest_left > 0:
 		den_respawn_rest_left -= 1
 		return
-	if _count_goblin_dens() >= dens_max:
+	if _count_goblin_dens() >= dens_max * _challenge_density():
 		return
 	if not _try_spawn_den():
 		# No suitable lair right now: look again soon, without spinning.
@@ -3163,6 +3206,74 @@ func _seed_wild_dens() -> void:
 		_seed_wild_round(pools)
 	wild_respawn_rest_left = wild_den_rest + rng.randi_range(0, 120)
 
+func _seed_challenge_dens(dice: RandomNumberGenerator) -> void:
+	var candidates := RollC.enemy_pool(DEN_KINDS)
+	var total_types := candidates.size()
+	var pools := _wild_seed_pools()
+	var roster_size := dice.randi_range(2, total_types - 1)
+	# Find a site for each selected type before filling its quota. On maps
+	# missing a habitat the draw can fall through to another kind.
+	while not candidates.is_empty() and challenge.enemies.size() < roster_size:
+		var kind := RollC.draw(candidates, dice)
+		if _seed_challenge_den(kind, pools):
+			challenge.enemies.append(kind)
+	challenge.density_multiplier = 1.0 + (total_types - challenge.enemies.size()) * RollC.DENSITY_PER_OMISSION
+	for kind in challenge.enemies:
+		var base := den_seed_count if kind == "goblin_den" else map_area_scale
+		var count := roundi(int(base) * _challenge_density())
+		for i in range(1, count):
+			if not _seed_challenge_den(kind, pools):
+				break
+	# Keep the neutral food chains when the roll includes their predators.
+	for pair in [["wolf_den", "rabbit_warren"], ["owlbear_den", "frog_den"]]:
+		if challenge.enemies.has(pair[0]):
+			for i in map_area_scale:
+				if not _seed_challenge_den(pair[1], pools):
+					break
+	den_respawn_rest_left = den_respawn_rest
+	wild_respawn_rest_left = wild_den_rest
+
+func _seed_challenge_den(kind: String, pools: Dictionary) -> bool:
+	var site := _pick_goblin_den_site() if kind == "goblin_den" else _challenge_den_site(kind, pools)
+	if site.x < 0:
+		return false
+	if kind == "goblin_den":
+		_place_goblin_den(site)
+	else:
+		_place_wild_den(kind, site)
+	return true
+
+func _challenge_den_site(kind: String, pools: Dictionary) -> Vector2i:
+	var row: Dictionary = DEN_KINDS[kind]
+	var terrain: String = "mountain" if row.site == "mountain_edge" else row.site
+	for i in 12:
+		var p := _pop_seed_site(pools, terrain)
+		if p.x < 0:
+			p = _pop_seed_site(pools, terrain, keep_pos, 0, 2, 4)
+		if p.x < 0:
+			break
+		if row.has("habitat") and not _habitat_ok(p, row.habitat):
+			continue
+		var doorstep := siege_tile_for(p, keep_pos)
+		if doorstep.x >= 0 and not find_path(doorstep, keep_pos).is_empty():
+			return p
+	return Vector2i(-1, -1)
+
+func _challenge_density() -> float:
+	return challenge.get("density_multiplier", 1.0)
+
+func _challenge_purge_target(kind: String) -> bool:
+	if challenge.is_empty():
+		return false
+	var goal: Dictionary = challenge.goal
+	return goal.get("type") == "purge" and goal.get("kind") == kind
+
+func _challenge_den_allowed(kind: String) -> bool:
+	if challenge.is_empty():
+		return true
+	return not _challenge_purge_target(kind) and (challenge.enemies.has(kind) \
+		or DEN_KINDS[kind].get("role") == "prey")
+
 func _wild_seed_pools() -> Dictionary:
 	var pools := {"grass": [], "forest": [], "swamp": [], "mountain": []}
 	for y in world.size_y:
@@ -3330,7 +3441,7 @@ func _wild_respawn_tick() -> void:
 	if wild_respawn_rest_left > 0:
 		wild_respawn_rest_left -= 1
 		return
-	if _count_wild_dens() >= wild_dens_max:
+	if _count_wild_dens() >= wild_dens_max * _challenge_density():
 		return
 	if not _try_spawn_wild_den():
 		wild_respawn_rest_left = 30 + rng.randi_range(0, 60)
@@ -3345,7 +3456,15 @@ func _count_wild_dens() -> int:
 func _try_spawn_wild_den() -> bool:
 	if rng.randf() > wild_spawn_chance:
 		return false
-	var kind_key := _weighted_intent(wild_spawn_weights)
+	var weights := wild_spawn_weights
+	if not challenge.is_empty():
+		weights = {}
+		for kind in wild_spawn_weights:
+			if wild_spawn_weights[kind] > 0 and _challenge_den_allowed(kind):
+				weights[kind] = wild_spawn_weights[kind]
+		if weights.is_empty():
+			return false
+	var kind_key := _weighted_intent(weights)
 	var p := _wild_den_site(kind_key)
 	if p.x < 0:
 		return false
@@ -3372,6 +3491,8 @@ func _wild_dens_tick() -> void:
 		var kind_key: String = den.get("kind", "goblin_den")
 		if kind_key == "goblin_den":
 			continue # goblins raid instead of migrating; hunger drives them
+		if _challenge_purge_target(kind_key):
+			continue # Objective lairs stay put until the realm destroys them.
 		var row: Dictionary = DEN_KINDS[kind_key]
 		if row.role == "prey":
 			den.regrow = int(den.regrow) + 1
@@ -3860,7 +3981,7 @@ func _gnome_tick() -> void:
 		if tension_between("gnomes", "kobolds") <= -2 \
 				and not _gnome_tribute_active():
 			continue # the feud keeps the tinkers behind their walls
-		gold += gnome_trade_gold
+		_credit_gold(gnome_trade_gold)
 		den.gold = int(den.gold) + 0 # traded away, not hoarded
 		gnome_trades += 1
 		last_event = "Gnome tinkers trade their gadgets for coin"
@@ -4223,6 +4344,7 @@ func _spawn_hero(cls: String) -> void:
 	a.assign(a.home, AgentC.RECRUIT)
 	agents.append(a)
 	heroes_spawned += 1
+	_challenge_progress("heroes", 1)
 	var origin := "keep"
 	if buildings.has(hall):
 		origin = String(buildings[hall].kind).replace("_", " ")
@@ -5124,7 +5246,7 @@ func hero_buy_gear(h) -> void:
 	b.gear = int(b.gear) - 1
 	h.gear += 1
 	h.pouch -= gear_cost
-	gold += gear_cost
+	_credit_gold(gear_cost)
 	gear_sales += gear_cost
 	h.fatigue += 1
 	_hero_finish(h)
@@ -5134,7 +5256,7 @@ func hero_shop(h) -> void:
 	# Heroes bank their plunder at the market; the realm profits from
 	# the trade. Loot in the pockets is what makes heroes come at all.
 	if h.pouch > 0:
-		gold += h.pouch
+		_credit_gold(h.pouch)
 		market_sales += h.pouch
 		h.pouch = 0
 		last_event = "The %s spends loot at the market" % hero_classes[h.hero_class].title
@@ -5575,6 +5697,7 @@ func _clear_den(p: Vector2i) -> void:
 		last_event = "The den fell to the watch; the bounty goes unclaimed"
 	else:
 		last_event = "The %s was cleared!" % title.to_lower()
+	_challenge_progress("purge", 1, den.get("kind", "goblin_den"))
 
 func _reap() -> void:
 	var guard_fell := false
