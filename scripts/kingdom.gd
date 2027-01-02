@@ -2869,6 +2869,8 @@ func raid_strike(p: Vector2i, goblin) -> bool:
 	if not buildings.has(p) or not buildings[p].complete:
 		return true
 	var b: Dictionary = buildings[p]
+	var footprint := building_rect(p, b.kind)
+	goblin.swing_target = Vector2(footprint.position) + Vector2(footprint.size) * 0.5
 	var damage: int = maxi(1, monster_melee_damage(goblin))
 	b.hp = maxi(0, int(b.get("hp", building_max_hp(b.kind))) - damage)
 	_combat_feedback(p, "hit", damage, "foe")
@@ -5500,6 +5502,7 @@ func _combat_step() -> void:
 	var defenders := []
 	var predators := []
 	for a in agents:
+		a.swing_target = Vector2.INF
 		if a.hp <= 0 or _removals.has(a) or a.inside.x >= 0:
 			continue
 		if _is_hostile_agent(a):
@@ -5575,6 +5578,7 @@ func _combat_step() -> void:
 				return x.tile().x < y.tile().x
 			return x.tile().y < y.tile().y)
 		var target = candidates[0]
+		a.swing_target = target.pos
 		var damage := 0
 		var hit := false
 		if a.kind == "undead" and a.undead_side == "ally":
@@ -5637,6 +5641,9 @@ func _combat_step() -> void:
 					else:
 						_combat_feedback(g.tile(), "miss", 0, "realm")
 				elif g.kind == "hero" and g.kingdom_owned:
+					# Prefer the unit they already swung at if both resolve this tick.
+					if not g.swing_target.is_finite():
+						g.swing_target = Vector2(p) + Vector2(0.5, 0.5)
 					var siege_hero_dmg: int = hero_melee_damage(g)
 					if rng.randf() < hero_accuracy(g):
 						besiegers += siege_hero_dmg

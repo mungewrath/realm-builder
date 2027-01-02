@@ -17,3 +17,27 @@ view = "topdown"
 size = 64
 palette = "gothic"
 camera = { pitch = 38, scale = 0.04 }
+
+[style]                   # the art style every asset follows (`spritekiln style`); change it only when asked
+recorded = 2027-01-02
+view = "topdown"
+height = 44               # px on screen of a human-sized character
+scale = 0.04              # camera.scale of every asset (from height)
+size = 64                 # frame px for that character
+directions = 8
+mirror = false
+palette = "gothic"
+colors = "Muted, shadowed earth tones with cool shadows and restrained moss green and aged bronze accents."
+outline = "selective"
+outline_color = ""        # with outline "dark"; empty: the darkest tone of the ramps
+shading = "soft"
+lines = "depth"
+highlights = true
+dither = "bayer2"
+light = "classic"
+proportions = "realistic"
+face = "minimal"          # minimal: eyes only, no nose; simple: + a hint of brow or nose on big heads; detailed
+animation = "snappy"
+snap = true               # root and torso move in whole pixels
+references = ["Dungeon Keeper", "Majesty"]
+notes = "Subtle Celtic-inspired details, readable silhouettes and restrained ornament. Keep highlights small and the overall value range darker."

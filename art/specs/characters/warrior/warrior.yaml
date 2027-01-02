@@ -1,0 +1,94 @@
+spritekiln: 1
+# yaml-language-server: $schema=https://raw.githubusercontent.com/LucasJRamos/spritekiln/main/spritekiln/data/spec.schema.json
+name: warrior
+extends: humanoid   # its skeleton, body, kits and animations: write here only what differs
+# `spritekiln spec outline` lists what comes from the base; `spritekiln spec show <path>` prints its lines,
+# `--resolved` the result. Keys given here merge into the base's (parts.belt.prims replaces its prims);
+# `remove: [parts.cape, use.sword]` drops a part or a kit of the base.
+
+brief:
+  summary: Upright hill-clan warrior in an evergreen cloak, carrying a bronze-rimmed round shield.
+  head: Squared jaw, swept copper-brown hair to the nape, eyes only.
+  must_keep: [round_shield, green_cloak]
+  simplify: [Use broad bands of metal and cloth instead of fine knotwork.]
+
+remove: [animations.idle, animations.walk, animations.attack, parts.smear, parts.belt]
+use:
+  - {kit: head, with: {jaw: 0.88, chin: 0.46, nose: 0}}
+  - {kit: hair, with: {fringe: 0.25, part: -0.55, locks: 0.45, length: 0.53}}
+  - {kit: cape, with: {length: 0.91, width: 0.48, flare: 0.36, drape: 0.17, top: 0.59}, materials: {cape: moss, gold: bronze}}
+  - {kit: shield, with: {shape: 1, width: 0.68, rim: 0.069, turn: 0.65}, materials: {steel: bronze, wood: shield_oak}}
+  - {kit: sword, with: {length: 0.62, width: 0.092, guard: 0.17, tilt: 0.14, roll: 0.48, pitch: blade_pitch}}
+  - {kit: belt, with: {radius: 0.208, height: 0.074}, materials: {gold: bronze}}
+
+ramps:
+  bronze: ["#231911", "#4f3826", "#79583a", "#a37a4b", "#c7a16a", "#eacb91"]
+  moss: ["#10181c", "#1b2b29", "#2b4437", "#405b43", "#5b7451", "#849164"]
+  rust: ["#201618", "#39231e", "#573226", "#764731", "#945f41", "#b77b51"]
+  oak: ["#21191a", "#3b2b26", "#593d30", "#71513b", "#8d694a", "#ad8b60"]
+
+materials:
+  bronze: {ramp: bronze, finish: metal}
+  moss: {ramp: moss, finish: matte}
+  hair: {ramp: rust}
+  shield_oak: {ramp: oak, finish: matte}
+  tunic: {ramp: ["#231c24", "#443436", "#60483f", "#826650", "#aa8a68", "#c5a683"], finish: matte}
+
+bones:
+  head: {scale: 1.08}
+
+channels:
+  lean: -0.02
+  twist: -0.1
+  head_pitch: -0.12
+  head_yaw: 0.13
+  hand_L: [0.36, 0.21, 0.22]
+  hand_R: [0.41, 0.10, 0.11]
+  foot_L: [0.17, 0, 0.13]
+  foot_R: [0.17, 0, -0.11]
+  blade_pitch: 0
+
+parts:
+  torso: {material: tunic}
+  coat: {material: tunic}
+  arm_L: {material: tunic}
+  eye_L:
+    prims:
+      - extrude: {c: [0.078, 0.126, 0.107], rot: [0, 0.65, 0], depth: 0.041, profile: {rect: [0.025, 0.020], round: 0.008}}
+  sword_guard: {material: bronze}
+  sword_pommel: {material: bronze}
+  bracer_L:
+    material: bronze
+    space: wrist_L
+    prims:
+      - cylinder: {a: [0, 0, -0.145], b: [0, 0, -0.019], r: 0.069, round: 0.009}
+
+animations:
+  idle: {frames: 1, ms: 200, channels: {}}
+  walk:
+    frames: 6
+    ms: 105
+    events: {0: step_l, 3: step_r}
+    channels:
+      lean: 0.09
+      twist: "0.11*cos(p)"
+      bob: "-0.029*cos(2*p) - 0.024"
+      head_yaw: "-0.055*cos(p)"
+      foot_L: "[0.16, 0.13*pos(-sin(p)), 0.03 + 0.28*cos(p)]"
+      foot_R: "[0.16, 0.13*pos(sin(p)), 0.03 - 0.28*cos(p)]"
+      hand_L: "[0.35, 0.19 + 0.023*sin(p), 0.17 - 0.095*cos(p)]"
+      hand_R: "[0.39, 0.115 - 0.04*sin(p), 0.13 + 0.18*cos(p)]"
+      cape_sway: "0.15 + 0.16*sin(p - 0.65)"
+  attack:
+    loop: false
+    keys:
+      - {ms: 85, set: {hand_L: [0.34, 0.25, 0.27], hand_R: [0.42, 0.27, 0.04], bob: -0.04}}
+      - {ms: 140, event: windup, set: {twist: -0.48, hand_R: [0.41, 0.53, -0.19], hand_L: [0.27, 0.29, 0.30], blade_pitch: -0.42, bob: -0.06, cape_sway: -0.14}}
+      - {ms: 55, event: hit, set: {twist: 0.32, lean: 0.21, hand_R: [0.19, 0.30, 0.41], hand_L: [0.34, 0.22, 0.21], blade_pitch: 0.27, foot_L: [0.16, 0, 0.26], cape_sway: 0.32}}
+      - {ms: 120, set: {twist: 0.49, lean: 0.17, hand_R: [-0.21, 0.19, 0.38], blade_pitch: 0.36, foot_L: [0.17, 0, 0.22], cape_sway: 0.25}}
+      - {ms: 130, set: {}}
+
+review:
+  keep:
+    round_shield: {parts: [shield_round, shield_boss], min_px: 35, dirs: [se]}
+    green_cloak: {materials: [moss], min_px: 15, dirs: [se]}

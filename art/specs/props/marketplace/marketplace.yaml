@@ -1,0 +1,70 @@
+spritekiln: 1
+name: marketplace
+kind: prop
+view: topdown
+size: 192
+directions: [s]
+palette: gothic
+camera: {pitch: 38, scale: 0.04, center: [0, 1.0, 0]}
+shadow: null
+
+brief:
+  summary: Five inward-facing stalls form a full ring around a broad market court. The projected silhouette fits a 3:2 map plot.
+  must_keep: [rear_canopy, northwest_canopy, northeast_canopy, southwest_canopy, southeast_canopy, stone_court]
+  simplify: [Distinguish the stalls with broad stripes and keep the front canopies low.]
+
+materials:
+  stone: {ramp: ["#252329", "#3e3a40", "#555153", "#706961", "#878075", "#9c9386"], finish: matte}
+  pavers: {ramp: ["#2b262a", "#453a38", "#5f5147", "#786856", "#8c7b63", "#a49174"], finish: matte}
+  oak: {ramp: ["#23191b", "#382923", "#50372b", "#6a4934", "#855e40", "#a07a52"], finish: matte}
+  board: {ramp: ["#271e20", "#47312a", "#634432", "#7f593f", "#9b734d", "#b28e62"], finish: matte}
+  oxblood: {ramp: ["#261922", "#44232d", "#653039", "#834042", "#a2534e", "#b76758"], finish: matte}
+  flax: {ramp: ["#35292c", "#554439", "#78634d", "#9d8768", "#b6a17e", "#cbb897"], finish: matte}
+  pine: {ramp: ["#192326", "#293931", "#3f5140", "#54664a", "#68794f", "#84916a"], finish: matte}
+  slate: {ramp: ["#1c202a", "#303644", "#444d5e", "#596478", "#707a8d", "#8b94a0"], finish: matte}
+  plum: {ramp: ["#241b29", "#403043", "#574259", "#71536a", "#86667a", "#a78691"], finish: matte}
+  ochre: {ramp: ["#30252a", "#514039", "#71593e", "#907248", "#a68a53", "#bc9e65"], finish: matte}
+  ceramic: {ramp: ["#2f2020", "#583631", "#805344", "#a9694f", "#c5825f", "#d6a17b"], finish: soft}
+  fruit: {ramp: ["#35251d", "#70422c", "#9b5938", "#b87a42", "#d19756", "#e2b66e"], finish: matte}
+
+bones:
+  north_bay: {parent: root, pos: [0, 0.10, -1.38], scale: 0.88}
+  northwest_bay: {parent: root, pos: [-1.95, 0.10, -0.64], rot: [0, 0.81, 0], scale: 0.80}
+  northeast_bay: {parent: root, pos: [1.95, 0.10, -0.64], rot: [0, -0.81, 0], scale: 0.80}
+  southwest_bay: {parent: root, pos: [-0.83, 0.10, 1.35], rot: [0, 2.68, 0], scale: 0.78}
+  southeast_bay: {parent: root, pos: [0.86, 0.10, 1.33], rot: [0, -2.64, 0], scale: 0.82}
+
+use:
+  - {kit: trader_stall, as: rear, at: north_bay, with: {raise_roof: 0.27}, materials: {canvas: oxblood, stripe: flax, produce: fruit}}
+  - {kit: trader_stall, as: northwest, at: northwest_bay, with: {raise_roof: 0.14}, materials: {canvas: ochre, stripe: flax, produce: pine}}
+  - {kit: trader_stall, as: northeast, at: northeast_bay, materials: {canvas: plum, stripe: flax, produce: fruit}}
+  - {kit: trader_stall, as: southwest, at: southwest_bay, materials: {canvas: pine, stripe: flax, produce: ochre}}
+  - {kit: trader_stall, as: southeast, at: southeast_bay, materials: {canvas: slate, stripe: ochre, produce: fruit}}
+
+parts:
+  court:
+    material: pavers
+    prims:
+      - cylinder: {a: [0, 0.025, 0.015], b: [0, 0.13, 0.015], r: 1.92, round: 0.045, elongate: [0.96, 0, 0]}
+    paint:
+      - material: stone
+        rings: {axis: y, at: [0.72, 0.61], width: 0.065}
+      - material: stone
+        grid: {axes: [x, z], spacing: [0.25, 0.25], r: 0.043, offset: [0.08, 0.1]}
+  threshold:
+    material: stone
+    prims:
+      - box: {c: [0, 0.050, 1.79], half: [0.51, 0.055, 0.21], round: 0.038}
+      - box: {c: [0, 0.032, 1.98], half: [0.46, 0.038, 0.09], round: 0.023}
+
+animations:
+  idle: {frames: 1, ms: 200}
+
+review:
+  keep:
+    rear_canopy: {parts: [rear_roof], min_px: 120, dirs: [s]}
+    northwest_canopy: {parts: [northwest_roof], min_px: 120, dirs: [s]}
+    northeast_canopy: {parts: [northeast_roof], min_px: 120, dirs: [s]}
+    southwest_canopy: {parts: [southwest_roof], min_px: 120, dirs: [s]}
+    southeast_canopy: {parts: [southeast_roof], min_px: 120, dirs: [s]}
+    stone_court: {parts: [court], min_px: 400, dirs: [s]}

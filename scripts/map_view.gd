@@ -24,7 +24,6 @@ const BUILDING_COLORS := {
 	"guardhouse": Color(0.58, 0.6, 0.66),
 	"training_hall": Color(0.6, 0.46, 0.3),
 	"tavern": Color(0.45, 0.3, 0.18),
-	"market": Color(0.55, 0.42, 0.26),
 	"shrine": Color(0.8, 0.78, 0.72),
 	"blacksmith": Color(0.42, 0.38, 0.4),
 	"wizard_tower": Color(0.45, 0.36, 0.62),
@@ -46,6 +45,16 @@ const HERO_COLORS := {
 	"barbarian": Color(0.78, 0.38, 0.2),
 	"necromancer": Color(0.38, 0.3, 0.5),
 }
+
+const GOBLIN_FRAMES := preload("res://assets/spritekiln/goblin/goblin.tres")
+const WARRIOR_FRAMES := preload("res://assets/spritekiln/warrior/warrior.tres")
+const MARKETPLACE_SPRITE := preload("res://assets/spritekiln/marketplace/marketplace.png")
+# Visible bounds of the marketplace render within its square SpriteKiln frame.
+const MARKETPLACE_ART := Rect2(23, 53, 146, 95)
+const MAP_SPRITE_SCALE := 0.625
+# All character frames share a ground pivot.
+const AGENT_SPRITE_PIVOT := Vector2(32, 51)
+const AGENT_DIRECTIONS := [&"s", &"se", &"e", &"ne", &"n", &"nw", &"w", &"sw"]
 
 const GOLD := Color(0.92, 0.78, 0.2)
 const FOG_DARK := Color(0.03, 0.04, 0.07)
@@ -84,6 +93,7 @@ var _prev_positions := {}
 var _prev_inside := {}
 var _prev_inside_rects := {}
 var _prev_visual := {}
+var _agent_facings := {}
 var _tick_start_time := 0.0
 var _tick_length := 1.0
 const FEEDBACK_LIFETIME := 1.1
@@ -117,6 +127,7 @@ func setup(w, sim_ref) -> void:
 	_prev_inside.clear()
 	_prev_inside_rects.clear()
 	_prev_visual.clear()
+	_agent_facings.clear()
 	_combat_floaters.clear()
 	_fog_texture = null
 	_terrain_version = -1
@@ -135,6 +146,10 @@ func setup(w, sim_ref) -> void:
 
 func set_tick_length(v: float) -> void:
 	_tick_length = maxf(0.001, v)
+
+func _movement_progress(elapsed: float) -> float:
+	# Equal time steps cover equal distances, including at tick boundaries.
+	return clampf(elapsed / _tick_length, 0.0, 1.0)
 
 func reveal_ready() -> bool:
 	# Fog reveals halfway through a tick so newly charted ground appears as
@@ -157,6 +172,9 @@ func begin_tick() -> void:
 		a.snap_visual = false
 		# Hold icon/level changes until the agent has visibly arrived.
 		_prev_visual[a] = [a.carrying, a.pouch, a.purpose, a.level, a.gear]
+	for a in _agent_facings.keys():
+		if not _prev_positions.has(a):
+			_agent_facings.erase(a)
 	_tick_start_time = Time.get_ticks_msec() / 1000.0
 
 func _ingest_combat_feedback(feedback: Array) -> void:
@@ -697,6 +715,13 @@ func _draw_mountain(c: CanvasItem, origin: Vector2, x: int, y: int) -> void:
 	])
 	c.draw_colored_polygon(cap, Color(0.85, 0.85, 0.85))
 
+func _marketplace_sprite_rect(footprint: Rect2i) -> Rect2:
+	var plot := Rect2(Vector2(footprint.position * TILE), Vector2(footprint.size * TILE))
+	var available := plot.size - Vector2(2, 2)
+	var fit := minf(available.x / MARKETPLACE_ART.size.x, available.y / MARKETPLACE_ART.size.y)
+	var size := MARKETPLACE_ART.size * fit
+	return Rect2(plot.get_center() - size * 0.5, size)
+
 func _draw_building(p: Vector2i, b: Dictionary) -> void:
 	var kind: String = b.kind
 	if not b.complete:
@@ -779,12 +804,7 @@ func _draw_building(p: Vector2i, b: Dictionary) -> void:
 			draw_rect(Rect2(origin + Vector2(w / 2.0 - 5, h - 15), Vector2(10, 13)),
 				Color(0.32, 0.21, 0.13))
 		"market":
-			# A wider stall with a striped awning and coin scale.
-			draw_rect(Rect2(origin + Vector2(5, 15), Vector2(w - 10, h - 19)), BUILDING_COLORS[kind])
-			for n in int(w / 7.0):
-				var stripe := Color(0.85, 0.25, 0.2) if n % 2 == 0 else Color(0.92, 0.88, 0.8)
-				draw_rect(Rect2(origin + Vector2(3 + n * 7, 8), Vector2(7, 6)), stripe)
-			draw_circle(origin + Vector2(w / 2.0, h - 10), 3.0, GOLD)
+			draw_texture_rect_region(MARKETPLACE_SPRITE, _marketplace_sprite_rect(rect), MARKETPLACE_ART)
 		"shrine":
 			# Pale stone altar with a burning light, approached by wide steps.
 			draw_rect(Rect2(origin + Vector2(4, h - 11), Vector2(w - 8, 7)), Color(0.7, 0.68, 0.62))
@@ -1109,7 +1129,63 @@ func _inside_anchor(outside_pos: Vector2, rect: Rect2i) -> Vector2:
 		rect.end.y - 1)
 	return Vector2(tx + 0.5, ty + 0.5)
 
+func _agent_frames(kind: String, hero_class: String) -> SpriteFrames:
+	if kind == "goblin":
+		return GOBLIN_FRAMES
+	if kind == "hero" and hero_class == "warrior":
+		return WARRIOR_FRAMES
+	return null
+
+func _movement_facing(delta: Vector2, last: StringName) -> StringName:
+	if delta.length_squared() < 0.0001:
+		return last
+	# SpriteKiln directions start at south; map coordinates increase down and right.
+	var octant := roundi(atan2(delta.x, delta.y) / (PI / 4.0))
+	return AGENT_DIRECTIONS[posmod(octant, AGENT_DIRECTIONS.size())]
+
+func _animation_frame(frames: SpriteFrames, clip: StringName, seconds: float) -> Texture2D:
+	var count := frames.get_frame_count(clip)
+	var fps := frames.get_animation_speed(clip)
+	var duration := 0.0
+	for i in count:
+		duration += frames.get_frame_duration(clip, i) / fps
+	var time := maxf(seconds, 0.0)
+	if frames.get_animation_loop(clip):
+		time = fposmod(time, duration)
+	else:
+		# One swing per tick, even if the simulation is running at high speed.
+		time *= maxf(1.0, duration / _tick_length)
+	for i in count:
+		time -= frames.get_frame_duration(clip, i) / fps
+		if time < 0.0:
+			return frames.get_frame_texture(clip, i)
+	return frames.get_frame_texture(clip, count - 1)
+
+func _animated_agent_sprite(a, travel: Vector2, now: float, elapsed: float) -> Texture2D:
+	var frames := _agent_frames(a.kind, a.hero_class)
+	if frames == null:
+		return null
+	var direction: StringName = _agent_facings.get(a, &"se")
+	var motion := "idle"
+	var time := 0.0
+	# A new step takes over immediately, even if a strike also resolved this tick.
+	if travel.length_squared() >= 0.0001:
+		direction = _movement_facing(travel, direction)
+		if elapsed < _tick_length:
+			motion = "walk"
+			# A continuous clock avoids resetting the gait at every tile.
+			time = now
+	elif a.swing_target.is_finite():
+		motion = "attack"
+		direction = _movement_facing(a.swing_target - a.pos, direction)
+		time = elapsed
+	_agent_facings[a] = direction
+	return _animation_frame(frames, StringName(motion + "_" + String(direction)), time)
+
 func _draw_agents() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var elapsed := now - _tick_start_time
+	var t := _movement_progress(elapsed)
 	for a in sim.agents:
 		var inside_now: bool = a.inside.x >= 0
 		var old_inside: Vector2i = _prev_inside.get(a, Vector2i(-1, -1))
@@ -1129,9 +1205,7 @@ func _draw_agents() -> void:
 			else a.pos
 		var prev: Vector2 = a.pos if a.snap_visual \
 			else _prev_positions.get(a, initial_prev)
-		var elapsed: float = Time.get_ticks_msec() / 1000.0 - _tick_start_time
-		var t: float = clampf(elapsed / _tick_length, 0.0, 1.0)
-		t = t * t * (3.0 - 2.0 * t)
+		var travel: Vector2 = a.pos - prev
 		var render_pos: Vector2 = prev.lerp(a.pos, t)
 		if inside_now:
 			# The unit already waited on the doorstep for a tick; this tick it
@@ -1141,6 +1215,7 @@ func _draw_agents() -> void:
 				continue
 			prev = _prev_positions.get(a, initial_prev)
 			var anchor := _inside_anchor(prev, _inside_rect(a.inside))
+			travel = anchor - prev
 			render_pos = prev.lerp(anchor, t)
 		elif was_inside:
 			# Someone stepping out emerges from the edge of the building and
@@ -1149,6 +1224,7 @@ func _draw_agents() -> void:
 				Rect2i(old_inside, Vector2i.ONE))
 			var anchor := _inside_anchor(a.pos, old_rect)
 			prev = anchor
+			travel = a.pos - anchor
 			render_pos = anchor.lerp(a.pos, t)
 		var c: Vector2 = render_pos * float(TILE)
 		# State-derived visuals (loot, purse, pips) switch only once a moving
@@ -1162,23 +1238,25 @@ func _draw_agents() -> void:
 		var purpose: String = String(vs[2]) if use_old else a.purpose
 		var level: int = int(vs[3]) if use_old else a.level
 		var gear: int = int(vs[4]) if use_old else a.gear
+		var sprite := _animated_agent_sprite(a, travel, now, elapsed)
+		if sprite != null:
+			var feet := c + Vector2(0, 3)
+			var dest := Rect2(feet - AGENT_SPRITE_PIVOT * MAP_SPRITE_SCALE,
+				sprite.get_size() * MAP_SPRITE_SCALE)
+			var tint := Color(0.65, 0.65, 0.65) if a.kind == "hero" \
+				and not a.kingdom_owned else Color.WHITE
+			draw_texture_rect(sprite, dest, false, tint)
 		match a.kind:
 			"collector":
 				draw_circle(c, 5.0, Color(0.35, 0.25, 0.15))
 				if pouch > 0:
 					draw_circle(c + Vector2(5.0, -5.0), 2.5, Color(0.92, 0.78, 0.2))
 			"goblin":
-				# Sickly lime with a dark rim: readable against both open
-				# grass and forest shade, where a plain grass-green vanished.
-				draw_circle(c, 5.6, Color(0.12, 0.14, 0.07))
-				draw_circle(c, 4.5, Color(0.64, 0.76, 0.28))
-				draw_circle(c + Vector2(1.5, -1.0), 1.0, Color(0.9, 0.2, 0.1))
-				draw_circle(c + Vector2(-1.5, -1.0), 1.0, Color(0.9, 0.2, 0.1))
 				if carrying > 0:
 					# Foraged provisions (green) or plundered gold.
 					var loot_col := Color(0.5, 0.7, 0.3) if purpose == "forage" \
 						else Color(0.92, 0.78, 0.2)
-					draw_circle(c + Vector2(5.0, -4.0), 2.5, loot_col)
+					draw_circle(c + Vector2(12.0, -4.0), 2.5, loot_col)
 			"bandit":
 				# A rough brown figure with a dark bandana and a coin if he
 				# has lifted one.
@@ -1228,21 +1306,21 @@ func _draw_agents() -> void:
 				if carrying > 0:
 					draw_circle(c + Vector2(5.0, -4.0), 2.5, Color(0.7, 0.75, 0.45))
 			"hero":
-				# Class-colored figure with a sword and level pips overhead.
-				# A dismissed hero is greyed out: no longer one of ours.
 				var owned: bool = a.kingdom_owned
-				var body: Color = HERO_COLORS.get(a.hero_class, Color(0.8, 0.8, 0.8)) \
-					if owned else Color(0.5, 0.5, 0.5)
-				draw_circle(c, 5.0, body)
-				draw_line(c + Vector2(3, 2), c + Vector2(-3, -6),
-					Color(0.9, 0.9, 0.95) if owned else Color(0.65, 0.65, 0.65), 1.5)
+				if sprite == null:
+					var body: Color = HERO_COLORS.get(a.hero_class, Color(0.8, 0.8, 0.8)) \
+						if owned else Color(0.5, 0.5, 0.5)
+					draw_circle(c, 5.0, body)
+					draw_line(c + Vector2(3, 2), c + Vector2(-3, -6),
+						Color(0.9, 0.9, 0.95) if owned else Color(0.65, 0.65, 0.65), 1.5)
+				var pip_y := -26 if sprite != null else -9
 				if owned and pouch > 0:
-					draw_circle(c + Vector2(5.0, -5.0), 2.5, GOLD)
+					draw_circle(c + Vector2(14.0 if sprite != null else 5.0, -5.0), 2.5, GOLD)
 				if owned:
 					for i in clampi(level, 0, 5):
-						draw_circle(c + Vector2(-6 + i * 4, -9), 1.5, GOLD)
+						draw_circle(c + Vector2(-6 + i * 4, pip_y), 1.5, GOLD)
 					for i in clampi(gear, 0, 4):
-						draw_circle(c + Vector2(-6 + i * 4, -13), 1.5,
+						draw_circle(c + Vector2(-6 + i * 4, pip_y - 4), 1.5,
 							Color(0.72, 0.8, 0.9))
 			_:
 				draw_circle(c, 4.0, Color(0.85, 0.72, 0.55))
@@ -1251,4 +1329,7 @@ func _draw_agents() -> void:
 				elif purpose == "build":
 					draw_circle(c + Vector2(0.0, -7.0), 3.0, Color(0.85, 0.65, 0.2))
 		if a.fighting and a.max_hp > 0 and a.hp > 0:
-			_draw_hp_bar(c + Vector2(0.0, -18.0), int(a.hp), int(a.max_hp))
+			var bar_y := -18.0
+			if sprite != null:
+				bar_y = -35.0 if a.kind == "hero" else -22.0
+			_draw_hp_bar(c + Vector2(0.0, bar_y), int(a.hp), int(a.max_hp))

@@ -110,6 +110,8 @@ var speed := SPEED
 var behavior := LURK
 var behavior_left := 0
 var fighting := false
+# Presentation only: the aim of this tick's swing at a unit or structure.
+var swing_target := Vector2.INF
 var heal_cd := 0
 var loot_kind := ""
 # Hero layer (M4): class row id, scored goal, and the usual leveling kit.
