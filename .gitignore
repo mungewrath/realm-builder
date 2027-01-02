@@ -13,3 +13,8 @@ server/certs/
 
 # python
 **/__pycache__
+
+# SpriteKiln: renders and caches are regenerated; exported files live in the engine folder
+art/specs/**/out/
+art/specs/**/.kilncache/
+art/specs/**/*_ref/
